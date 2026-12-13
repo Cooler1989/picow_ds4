@@ -31,6 +31,12 @@
 #define THROTTLE_ABS_MAX 512 // trigger range is 0..255
 #define STEERING_ABS_MAX 186 // stick range is -128..127
 
+// Hard limit on the pulse offset from neutral sent to the ESC/servo.
+// 312 ticks = ~500 us, i.e. the standard 1.0-2.0 ms servo range. Without
+// it full steering lock was ~0.82-2.18 ms, which can drive a servo into
+// its end stops. Raise it only if your servo needs (and tolerates) more.
+#define PWM_LIMIT 312
+
 // Steering dead zone, in promille of STEERING_ABS_MAX
 #define STEERING_DEADZONE_PROMILLE 40
 
@@ -75,9 +81,23 @@ static void chassis_init(struct chassis *chassis)
 	chassis->steering_slice = servo_pwm_init(STEERING_PIN);
 }
 
+static int16_t clamp_pulse(int16_t offset)
+{
+	if (offset > PWM_LIMIT) {
+		return PWM_LIMIT;
+	} else if (offset < -PWM_LIMIT) {
+		return -PWM_LIMIT;
+	}
+
+	return offset;
+}
+
 // throttle/steering are offsets from neutral, in PWM ticks
 static void chassis_set(struct chassis *chassis, int16_t throttle, int16_t steering)
 {
+	throttle = clamp_pulse(throttle);
+	steering = clamp_pulse(steering);
+
 	pwm_set_both_levels(chassis->throttle_slice, PWM_MID + throttle, PWM_MID + throttle);
 	pwm_set_both_levels(chassis->steering_slice, PWM_MID + steering, PWM_MID + steering);
 }

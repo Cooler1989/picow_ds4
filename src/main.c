@@ -7,6 +7,7 @@
 
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
+#include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 
@@ -37,6 +38,10 @@
 // (out of range, controller off/flat, link stalled before the Bluetooth
 // supervision timeout notices).
 #define INPUT_TIMEOUT_US (250 * 1000)
+
+// Reboot if the control loop stops running for this long. A hung core 0
+// would otherwise leave the PWM hardware outputting the last pulse width.
+#define WATCHDOG_TIMEOUT_MS 500
 
 // How long to wait for the Bluetooth core to come up
 #define BT_INIT_TIMEOUT_US (5 * 1000 * 1000)
@@ -94,6 +99,9 @@ int main(void)
 
 	sleep_ms(1000);
 	printf("Hello\n");
+	if (watchdog_caused_reboot()) {
+		printf("Rebooted by watchdog\n");
+	}
 
 	multicore_launch_core1(bt_main);
 
@@ -110,9 +118,13 @@ int main(void)
 	struct chassis chassis;
 	chassis_init(&chassis);
 
+	// Paused while a debugger halts the core
+	watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
+
 	struct bt_hid_state state;
 	bool armed = false;
 	for ( ;; ) {
+		watchdog_update();
 		sleep_ms(20);
 		bt_hid_get_latest(&state);
 

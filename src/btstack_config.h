@@ -2,13 +2,10 @@
 #define _PICO_BTSTACK_BTSTACK_CONFIG_H
 
 // BTstack features that can be enabled
-#define ENABLE_LE_PERIPHERAL
-#define ENABLE_LE_CENTRAL
-#define ENABLE_L2CAP_LE_CREDIT_BASED_FLOW_CONTROL_MODE
+// Only Classic HID host is used: no LE, no SCO audio.
 #define ENABLE_LOG_INFO
 #define ENABLE_LOG_ERROR
 #define ENABLE_PRINTF_HEXDUMP
-#define ENABLE_SCO_OVER_HCI
 
 // BTstack configuration. buffers, sizes, ...
 #define HCI_OUTGOING_PRE_BUFFER_SIZE 4
@@ -61,11 +58,6 @@
 
 // Some USB dongles take longer to respond to HCI reset (e.g. BCM20702A).
 #define HCI_RESET_RESEND_TIMEOUT_MS 1000
-
-#define ENABLE_SOFTWARE_AES128
-#define ENABLE_MICRO_ECC_FOR_LE_SECURE_CONNECTIONS
-
-#define HAVE_BTSTACK_STDIN
 
 // To get the audio demos working even with HCI dump at 115200, this truncates long ACL packetws
 //#define HCI_DUMP_STDOUT_MAX_SIZE_ACL 100

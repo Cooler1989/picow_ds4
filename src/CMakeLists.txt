@@ -38,9 +38,8 @@ target_link_libraries(picow_ds4
 	hardware_gpio
 	pico_stdlib
 	pico_cyw43_arch_none
-        pico_btstack_classic
-        pico_btstack_ble
-        pico_btstack_cyw43
+	pico_btstack_classic
+	pico_btstack_cyw43
 	pico_multicore
 )
 

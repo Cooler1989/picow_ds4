@@ -19,6 +19,28 @@ the PS button, so the light is doing quick double-flashes).
 
 Once paired, it's enough to just press the PS/Home button to reconnect.
 
+## RC car control
+
+The firmware drives an ESC and a steering servo with standard RC pulses
+(~103 Hz, 1.5 ms neutral, clamped to 1.0-2.0 ms):
+
+| Output   | GPIO   | Control                           |
+|----------|--------|-----------------------------------|
+| Throttle | 6, 7   | R2 forward, L2 brake/reverse      |
+| Steering | 8, 9   | Right stick X, with a 4% dead zone|
+
+Safety behaviour:
+
+- **Arming:** outputs stay at neutral until both L2 and R2 are held fully
+  down. Losing the controller disarms; re-arm after it reconnects.
+- **Stale input:** if no report arrives for 250 ms, outputs go to neutral.
+- **Watchdog:** the board reboots if the control loop stalls for 500 ms.
+- **Startup:** if Bluetooth fails to initialise, the PWM outputs are never
+  enabled.
+
+The tuning constants (pins, gains, limits, timeouts) are at the top of
+`src/main.c`. The UART console (115200 baud) prints a status line at 5 Hz.
+
 ## Building
 
 The DS4 has a large HID descriptor, which doesn't fit in upstream BTStack's
@@ -45,6 +67,21 @@ scripts/check-build.sh
 ```
 
 CI runs the same check on every push (`.github/workflows/build.yml`).
+
+CMake options (pass to `scripts/build.sh` as `-D<name>=<value>`):
+
+| Option              | Default             | Meaning                                  |
+|---------------------|---------------------|------------------------------------------|
+| `DS4_MAC`           | `A4:AE:11:8C:7B:9C` | Controller Bluetooth address             |
+| `PICOW_DS4_BT_LOG`  | `OFF`               | HCI dump + btstack info logs on stdio    |
+| `PICOW_DS4_WERROR`  | `OFF`               | `-Werror` for this project's sources     |
+
+## Flashing and debugging
+
+With a debug probe: `./flash.sh` (programs `build/src/picow_ds4.elf`),
+`./reset.sh`, and `./debug.sh` (OpenOCD + GDB). Set
+`OPENOCD_INTERFACE=cmsis-dap.cfg` when using upstream OpenOCD >= 0.12.
+Without a probe, hold BOOTSEL while plugging in and copy the `.uf2` file.
 
 The manual way still works:
 

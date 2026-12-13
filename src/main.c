@@ -46,6 +46,14 @@
 // supervision timeout notices).
 #define INPUT_TIMEOUT_US (250 * 1000)
 
+// Control loop period, and how many iterations between status lines on
+// the UART console (0 disables them). Each line takes ~8 ms at 115200
+// baud, so printing every iteration ate ~40% of the loop.
+#define LOOP_PERIOD_MS 20
+#ifndef STATUS_PRINT_EVERY
+#define STATUS_PRINT_EVERY 10
+#endif
+
 // Reboot if the control loop stops running for this long. A hung core 0
 // would otherwise leave the PWM hardware outputting the last pulse width.
 #define WATCHDOG_TIMEOUT_MS 500
@@ -145,17 +153,22 @@ int main(void)
 
 	struct bt_hid_state state;
 	bool armed = false;
+	unsigned int iteration = 0;
 	for ( ;; ) {
 		watchdog_update();
-		sleep_ms(20);
+		sleep_ms(LOOP_PERIOD_MS);
 		bt_hid_get_latest(&state);
 
 		// Both triggers fully pressed arms the outputs. Losing the
 		// controller disarms, so it must be re-armed after reconnecting.
+		bool was_armed = armed;
 		if (state.timestamp_us == 0) {
 			armed = false;
 		} else if (state.l2 == 255 && state.r2 == 255) {
 			armed = true;
+		}
+		if (armed != was_armed) {
+			printf("%s\n", armed ? "ARMED" : "DISARMED");
 		}
 
 		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
@@ -170,6 +183,9 @@ int main(void)
 		}
 		chassis_set(&chassis, throttle, steering);
 
+		if (STATUS_PRINT_EVERY == 0 || ++iteration % STATUS_PRINT_EVERY != 0) {
+			continue;
+		}
 		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d|%s\n",
 				state.buttons, state.lx, state.ly, state.rx, state.ry,
 				state.l2, state.r2, state.hat, throttle, steering,

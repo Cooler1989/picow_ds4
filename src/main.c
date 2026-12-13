@@ -105,7 +105,7 @@ int16_t smooth_center_steering(int16_t input, int16_t promil)
     }
 }
 
-void main(void) {
+int main(void) {
 	stdio_init_all();
 
 	sleep_ms(1000);

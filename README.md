@@ -22,13 +22,34 @@ So, clone this repository, then:
 ```
 cd picow_ds4
 git submodule update --init --recursive
+PICO_SDK_PATH=/your/path/to/pico-sdk scripts/build.sh
+```
+
+`PICO_SDK_PATH` defaults to a `pico-sdk` checkout next to this repository.
+`BUILD_DIR` and `BUILD_TYPE` can be set the same way. The `.uf2` file will be
+`build/src/picow_ds4.uf2`.
+
+To check that the project builds from scratch (Debug and RelWithDebInfo, with
+`-Wall -Wextra -Werror` on this project's sources), run:
+
+```
+scripts/check-build.sh
+```
+
+CI runs the same check on every push (`.github/workflows/build.yml`).
+
+The manual way still works:
+
+```
 mkdir build
 cd build
 cmake -DPICO_BOARD=pico_w -DPICO_SDK_PATH=/your/path/to/pico-sdk ../
 make
 ```
 
-The `.uf2` file will be `build/src/picow_ds4.uf2`
+With CMake 4.x and pico-sdk 1.5.x, also export
+`CMAKE_POLICY_VERSION_MINIMUM=3.5`: the SDK's `pioasm`/`elf2uf2` host tools
+otherwise fail to configure. `scripts/build.sh` does this for you.
 
 # Known Issues
 

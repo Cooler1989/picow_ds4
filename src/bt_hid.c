@@ -137,8 +137,6 @@ struct __attribute__((packed)) input_report_17 {
 };
 
 static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t packet_len){
-	static struct bt_hid_state last_state = { 0 };
-
 	// Only interested in report_id 0x11
 	if (packet_len < sizeof(struct input_report_17) + 1) {
 		return;
@@ -183,6 +181,8 @@ void bt_hid_get_latest(struct bt_hid_state *dst)
 
 static void bt_hid_disconnected(bd_addr_t addr)
 {
+	(void)addr;
+
 	hid_host_cid = 0;
 	hid_host_descriptor_available = false;
 
@@ -235,7 +235,7 @@ static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *pack
 		gap_pin_code_response(event_addr, "0000");
 		break;
 	case HCI_EVENT_USER_CONFIRMATION_REQUEST:
-		printf("SSP User Confirmation Request: %d\n", little_endian_read_32(packet, 8));
+		printf("SSP User Confirmation Request: %" PRIu32 "\n", little_endian_read_32(packet, 8));
 		break;
 	case HCI_EVENT_HID_META:
 		hid_event = hci_event_hid_meta_get_subevent_code(packet);
@@ -325,6 +325,7 @@ static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *pack
 static btstack_timer_source_t blink_timer;
 static void blink_handler(btstack_timer_source_t *ts)
 {
+	UNUSED(ts);
 	static bool on = 0;
 
 	if (hid_host_cid != 0) {

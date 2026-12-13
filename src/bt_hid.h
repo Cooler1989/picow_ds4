@@ -26,6 +26,9 @@ struct bt_hid_state {
 	uint8_t r2;
 	uint8_t hat;
 	uint8_t pad;
+	// time_us_64() when the last input report arrived; 0 if there has
+	// been none since the controller (re)connected.
+	uint64_t timestamp_us;
 };
 
 // Get the latest controller state

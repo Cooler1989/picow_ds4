@@ -165,6 +165,8 @@ static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t pac
 		.r2 = report->r2,
 
 		.hat = (report->buttons[0] & 0xf),
+
+		.timestamp_us = time_us_64(),
 	};
 
 	// TODO: Parse out battery, touchpad, sixaxis, timestamp, temperature(?!)

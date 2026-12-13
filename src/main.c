@@ -33,6 +33,11 @@
 // Steering dead zone, in promille of STEERING_ABS_MAX
 #define STEERING_DEADZONE_PROMILLE 40
 
+// Outputs go to neutral if no controller report arrived for this long
+// (out of range, controller off/flat, link stalled before the Bluetooth
+// supervision timeout notices).
+#define INPUT_TIMEOUT_US (250 * 1000)
+
 // How long to wait for the Bluetooth core to come up
 #define BT_INIT_TIMEOUT_US (5 * 1000 * 1000)
 
@@ -120,14 +125,18 @@ int main(void)
 		int16_t steering = -PWM_1000US * (state.rx - 128) / STEERING_ABS_MAX;
 		steering = steering_deadzone(steering);
 
-		if (!armed) {
+		bool fresh = state.timestamp_us != 0 &&
+			time_us_64() - state.timestamp_us < INPUT_TIMEOUT_US;
+
+		if (!armed || !fresh) {
 			throttle = 0;
 			steering = 0;
 		}
 		chassis_set(&chassis, throttle, steering);
 
-		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d|\n",
+		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d|%s\n",
 				state.buttons, state.lx, state.ly, state.rx, state.ry,
-				state.l2, state.r2, state.hat, throttle, steering);
+				state.l2, state.r2, state.hat, throttle, steering,
+				fresh ? "" : " STALE");
 	}
 }

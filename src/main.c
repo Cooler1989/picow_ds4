@@ -128,7 +128,7 @@ int main(void) {
                 {
                   armed = true;
                 }
-		int16_t throttle = -PWM_1000MS*(state.l2 - state.r2)/THROTTLE_ABS_MAX;
+		int16_t throttle = -PWM_1000MS*(state.r2 - state.l2)/THROTTLE_ABS_MAX;
 		int16_t steering = -PWM_1000MS*clamp8(state.rx - 128)/STEERING_ABS_MAX;
                 steering = smooth_center_steering(steering, 40); // promils
                 if (!armed){

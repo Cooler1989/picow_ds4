@@ -43,4 +43,9 @@ target_link_libraries(picow_ds4
 	pico_multicore
 )
 
+option(PICOW_DS4_BT_LOG "Dump HCI traffic and btstack info logs to stdio" OFF)
+if (PICOW_DS4_BT_LOG)
+	target_compile_definitions(picow_ds4 PRIVATE WANT_HCI_DUMP=1 ENABLE_LOG_INFO=1)
+endif()
+
 pico_add_extra_outputs(picow_ds4)

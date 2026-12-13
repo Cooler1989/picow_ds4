@@ -3,7 +3,8 @@
 
 // BTstack features that can be enabled
 // Only Classic HID host is used: no LE, no SCO audio.
-#define ENABLE_LOG_INFO
+// btstack logs only reach stdout if the SDK sets up HCI dump: configure
+// with -DPICOW_DS4_BT_LOG=ON to enable it, plus info-level logging.
 #define ENABLE_LOG_ERROR
 #define ENABLE_PRINTF_HEXDUMP
 
@@ -59,11 +60,11 @@
 // Some USB dongles take longer to respond to HCI reset (e.g. BCM20702A).
 #define HCI_RESET_RESEND_TIMEOUT_MS 1000
 
-// To get the audio demos working even with HCI dump at 115200, this truncates long ACL packetws
+// With HCI dump enabled at 115200 baud, truncate long ACL packets
 //#define HCI_DUMP_STDOUT_MAX_SIZE_ACL 100
 
 #ifdef ENABLE_CLASSIC
 #define ENABLE_L2CAP_ENHANCED_RETRANSMISSION_MODE
 #endif
 
-#endif // MICROPY_INCLUDED_EXTMOD_BTSTACK_BTSTACK_CONFIG_H
+#endif // _PICO_BTSTACK_BTSTACK_CONFIG_H

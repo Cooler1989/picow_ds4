@@ -6,6 +6,12 @@
 
 #include <stdint.h>
 
+// Values bt_main() pushes to the inter-core FIFO once initialisation
+// has finished (or failed). Wait for this before calling any other
+// bt_hid_* function.
+#define BT_HID_INIT_OK   0x42540001u
+#define BT_HID_INIT_FAIL 0x42540000u
+
 // Setup and run the bluetooth stack, will never return
 // i.e. start this on Core 1 with multicore_launch_core1()
 void bt_main(void);

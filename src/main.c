@@ -33,6 +33,9 @@
 // Steering dead zone, in promille of STEERING_ABS_MAX
 #define STEERING_DEADZONE_PROMILLE 40
 
+// How long to wait for the Bluetooth core to come up
+#define BT_INIT_TIMEOUT_US (5 * 1000 * 1000)
+
 struct chassis {
 	unsigned int throttle_slice;
 	unsigned int steering_slice;
@@ -88,8 +91,16 @@ int main(void)
 	printf("Hello\n");
 
 	multicore_launch_core1(bt_main);
-	// Wait for init (should do a handshake with the fifo here?)
-	sleep_ms(1000);
+
+	uint32_t bt_status = 0;
+	if (!multicore_fifo_pop_timeout_us(BT_INIT_TIMEOUT_US, &bt_status) ||
+	    bt_status != BT_HID_INIT_OK) {
+		// Leave the PWM pins undriven: the ESC sees no signal and stays off
+		printf("Bluetooth init failed (status 0x%08lx), halting\n", (unsigned long)bt_status);
+		for ( ;; ) {
+			sleep_ms(1000);
+		}
+	}
 
 	struct chassis chassis;
 	chassis_init(&chassis);

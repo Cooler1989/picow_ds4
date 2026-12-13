@@ -46,6 +46,7 @@
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
 #include "pico/async_context.h"
+#include "pico/multicore.h"
 
 #include "btstack_run_loop.h"
 #include "btstack_config.h"
@@ -342,8 +343,11 @@ static void blink_handler(btstack_timer_source_t *ts)
 
 void bt_main(void) {
 	if (cyw43_arch_init()) {
-		printf("Wi-Fi init failed\n");
-		return;
+		printf("cyw43 init failed\n");
+		multicore_fifo_push_blocking(BT_HID_INIT_FAIL);
+		for ( ;; ) {
+			__wfi();
+		}
 	}
 
 	gap_set_security_level(LEVEL_2);
@@ -357,6 +361,9 @@ void bt_main(void) {
 	bt_hid_disconnected(remote_addr);
 
 	hci_power_control(HCI_POWER_ON);
+
+	// The async context and controller state are now valid for core 0
+	multicore_fifo_push_blocking(BT_HID_INIT_OK);
 
 	btstack_run_loop_execute();
 }

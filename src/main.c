@@ -37,7 +37,8 @@
 // its end stops. Raise it only if your servo needs (and tolerates) more.
 #define PWM_LIMIT 312
 
-// Steering dead zone, in promille of STEERING_ABS_MAX
+// Steering dead zone around stick centre, in promille of the stick's
+// half-range (128): 40 -> +-5 stick units
 #define STEERING_DEADZONE_PROMILLE 40
 
 // Outputs go to neutral if no controller report arrived for this long
@@ -102,15 +103,16 @@ static void chassis_set(struct chassis *chassis, int16_t throttle, int16_t steer
 	pwm_set_both_levels(chassis->steering_slice, PWM_MID + steering, PWM_MID + steering);
 }
 
-static int16_t steering_deadzone(int16_t steering)
+// stick: -128..127, centred on 0
+static int16_t stick_deadzone(int16_t stick)
 {
-	const int16_t threshold = STEERING_DEADZONE_PROMILLE * STEERING_ABS_MAX / 1000;
+	const int16_t threshold = STEERING_DEADZONE_PROMILLE * 128 / 1000;
 
-	if (steering > -threshold && steering < threshold) {
+	if (stick > -threshold && stick < threshold) {
 		return 0;
 	}
 
-	return steering;
+	return stick;
 }
 
 int main(void)
@@ -157,8 +159,7 @@ int main(void)
 		}
 
 		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
-		int16_t steering = -PWM_1000US * (state.rx - 128) / STEERING_ABS_MAX;
-		steering = steering_deadzone(steering);
+		int16_t steering = -PWM_1000US * stick_deadzone(state.rx - 128) / STEERING_ABS_MAX;
 
 		bool fresh = state.timestamp_us != 0 &&
 			time_us_64() - state.timestamp_us < INPUT_TIMEOUT_US;

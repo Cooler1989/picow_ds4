@@ -116,8 +116,11 @@ int main(void)
 		sleep_ms(20);
 		bt_hid_get_latest(&state);
 
-		// Both triggers fully pressed arms the outputs
-		if (state.l2 == 255 && state.r2 == 255) {
+		// Both triggers fully pressed arms the outputs. Losing the
+		// controller disarms, so it must be re-armed after reconnecting.
+		if (state.timestamp_us == 0) {
+			armed = false;
+		} else if (state.l2 == 255 && state.r2 == 255) {
 			armed = true;
 		}
 

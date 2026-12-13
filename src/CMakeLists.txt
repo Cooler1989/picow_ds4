@@ -3,6 +3,17 @@ add_executable(picow_ds4
 	bt_hid.c
 )
 
+set(DS4_MAC "A4:AE:11:8C:7B:9C" CACHE STRING
+	"Bluetooth address of the controller to connect to (XX:XX:XX:XX:XX:XX)")
+if (NOT DS4_MAC MATCHES "^([0-9A-Fa-f][0-9A-Fa-f]:)*[0-9A-Fa-f][0-9A-Fa-f]$"
+    OR NOT DS4_MAC MATCHES "^.................$")
+	message(FATAL_ERROR "DS4_MAC='${DS4_MAC}' is not a XX:XX:XX:XX:XX:XX address")
+endif()
+set_source_files_properties(bt_hid.c PROPERTIES
+	COMPILE_DEFINITIONS "DS4_MAC=\"${DS4_MAC}\""
+)
+message(STATUS "Controller address (DS4_MAC): ${DS4_MAC}")
+
 # Extra warnings for this project's own sources only (the SDK and btstack
 # sources are compiled into this target too, so don't use target options).
 option(PICOW_DS4_WERROR "Treat warnings in picow_ds4 sources as errors" OFF)

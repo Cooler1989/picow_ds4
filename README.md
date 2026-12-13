@@ -3,8 +3,16 @@
 This is a pretty crude project which brings up a Sony DualShock 4 (PS4)
 controller on Pico-W.
 
-It uses a hard-coded controller MAC address (see `src/bt_hid.c`), that needs
-to match your controller.
+It connects to one controller, selected by its Bluetooth MAC address at build
+time:
+
+```
+scripts/build.sh -DDS4_MAC=A4:AE:11:8C:7B:9C
+```
+
+The value is cached in the build directory, so it only needs passing once.
+Find your controller's address with e.g. `bluetoothctl devices` or
+`hcitool scan`.
 
 On first boot, make sure the controller is in "pairing" mode (hold "Share" and
 the PS button, so the light is doing quick double-flashes).

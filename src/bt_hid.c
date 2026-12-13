@@ -57,20 +57,19 @@
 
 #define MAX_ATTRIBUTE_VALUE_SIZE 512
 
-// hcitool scan:
-// A4:AE:11:8C:7B:9C
-static const char * remote_addr_string = "A4:AE:11:8C:7B:9C";
-// SN30 Pro
-//static const char * remote_addr_string = "E4:17:D8:EE:73:0E";
-// Real DS4
-// static const char * remote_addr_string = "00:22:68:DB:D3:66";
-// Knockoff DS4
-//static const char * remote_addr_string = "A5:15:66:8E:91:3B";
-// Brian C Knockoff DS4
-//static const char * remote_addr_string = "8C:41:F2:D0:32:43";
-// Sony PLAYSTATION(R)3 Controller
-// Device 00:1B:FB:65:B7:69 Sony PLAYSTATION(R)3 Controller
-//static const char * remote_addr_string = "00:1B:FB:65:B7:69";
+// Controller address, set at configure time: cmake -DDS4_MAC=XX:XX:...
+// (find it with e.g. `hcitool scan` or `bluetoothctl devices`).
+// Previously used controllers:
+//   A4:AE:11:8C:7B:9C  DS4 (default)
+//   E4:17:D8:EE:73:0E  SN30 Pro
+//   00:22:68:DB:D3:66  Real DS4
+//   A5:15:66:8E:91:3B  Knockoff DS4
+//   8C:41:F2:D0:32:43  Brian C Knockoff DS4
+//   00:1B:FB:65:B7:69  Sony PLAYSTATION(R)3 Controller
+#ifndef DS4_MAC
+#error "DS4_MAC must be defined (see DS4_MAC in src/CMakeLists.txt)"
+#endif
+static const char * remote_addr_string = DS4_MAC;
 
 static bd_addr_t remote_addr;
 static bd_addr_t connected_addr;
@@ -359,7 +358,9 @@ void bt_main(void) {
 	btstack_run_loop_add_timer(&blink_timer);
 
 	hid_host_setup();
-	sscanf_bd_addr(remote_addr_string, remote_addr);
+	if (!sscanf_bd_addr(remote_addr_string, remote_addr)) {
+		printf("Invalid controller address '%s'\n", remote_addr_string);
+	}
 	bt_hid_disconnected(remote_addr);
 
 	hci_power_control(HCI_POWER_ON);

@@ -46,7 +46,7 @@ cmake -S "$ROOT" -B "$BUILD_DIR" \
 	-DPICO_BOARD=pico_w \
 	-DPICO_SDK_PATH="$PICO_SDK_PATH" \
 	-DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-	-Wno-dev \
+	-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 	"$@"
 cmake --build "$BUILD_DIR" -j "$JOBS"
 

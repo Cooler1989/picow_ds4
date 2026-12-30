@@ -33,6 +33,50 @@ R2 driving the car backward is intended. R2 gives the shorter pulse (down to
 1.0 ms), L2 the longer one (up to 2.0 ms). While the car rolls, the trigger for
 the other direction brakes first.
 
+### Controls
+
+| Control            | Action                                              | After a restart |
+|--------------------|-----------------------------------------------------|-----------------|
+| PS                 | Connect the controller                              |                 |
+| L2 + R2 fully      | Arm; release both before driving                    | not armed       |
+| L2 / R2            | Drive forward / backward                            |                 |
+| Right stick        | Steer                                               |                 |
+| Cross              | [Steering limit](#steering-limit) on/off            | on              |
+| Circle             | [Reverse assist](#reverse-assist) on/off            | on              |
+| Triangle           | [Throttle ramp](#throttle-ramp-experimental) on/off | off             |
+| D-pad up / down    | Longer / shorter throttle ramp                      | 500 ms          |
+
+The switches also work while the car is not armed. Nothing on the controller shows
+their state; the UART console does.
+
+### Steering limit
+
+The faster the car, the smaller the steering range, so that it does not spin or
+roll over from a small movement of the stick:
+
+| Throttle, held        | 0 %   | 25 % | 50 % | 75 % | 100 % |
+|-----------------------|-------|------|------|------|-------|
+| Largest steering lock | 100 % | 88 % | 75 % | 63 % | 50 %  |
+
+The whole stick movement is scaled, so steering also gets finer at speed. It works
+the same in both directions.
+
+**The car has no speed sensor.** The speed is guessed from the throttle sent to the
+ESC, with some inertia: the range shrinks within about half a second of full
+throttle, and returns more slowly after releasing the trigger (to about 80 % after
+1 s, 93 % after 2 s), because the car rolls on. The guess is wrong when
+
+- the wheels spin or the car slides,
+- the car is blocked, or drives uphill or on carpet,
+- the car coasts for longer than a few seconds.
+
+**Press Cross to switch it off for drifting:** catching a slide takes the full
+steering range while on the throttle. Press it again for fast driving. Switching at
+speed takes effect at once, so better do it with the stick centred.
+
+To tune it, change `STEER_LIMIT_REDUCTION` (percent taken off at full throttle),
+`STEER_LIMIT_RISE_MS` and `STEER_LIMIT_FALL_MS` in `src/main.c`.
+
 ### Reverse assist
 
 The car's ESC takes the first press after a change of direction as a brake. If
@@ -44,7 +88,12 @@ and then what the trigger says. **Circle** switches it on/off, it starts on.
 Trigger differences below 6.5 % count as neutral.
 
 With the assist, holding the trigger for the other direction brakes only for a
-moment and then drives that way. Switch it off to brake with the trigger held.
+moment and then drives that way. **To stop, release the triggers.** Switch the
+assist off to brake with the trigger held; the motor can then stay braked until
+the trigger is released and pressed again.
+
+[docs/drive-test.md](docs/drive-test.md#what-the-oscilloscope-showed) has the
+measurements behind this.
 
 ### Throttle ramp (experimental)
 
@@ -52,15 +101,10 @@ Limits how fast the throttle moves away from neutral. Braking to neutral is
 never delayed, and a direction change always passes through neutral. Steering
 is not affected.
 
-| Button      | Action                                                        |
-|-------------|---------------------------------------------------------------|
-| Triangle    | Ramp on/off                                                   |
-| D-pad up    | Longer ramp (more limiting)                                   |
-| D-pad down  | Shorter ramp (less limiting)                                  |
-
-The time from neutral to full throttle is one of 100, 200, 300, 500, 750, 1000,
-1500 or 2000 ms. The ramp starts off (at 500 ms) after every reset; changes are
-not saved. The current setting is shown on the UART console.
+Triangle switches it on/off, D-pad up and down make it longer (softer) and
+shorter. The time from neutral to full throttle is one of 100, 200, 300, 500,
+750, 1000, 1500 or 2000 ms. The ramp starts off (at 500 ms) after every reset;
+changes are not saved.
 
 ### Safety behaviour
 
@@ -72,7 +116,16 @@ not saved. The current setting is shown on the UART console.
   enabled.
 
 The tuning constants (pins, gains, limits, timeouts) are at the top of
-`src/main.c`. The UART console (115200 baud) prints a status line at 5 Hz.
+`src/main.c`. The UART console (115200 baud, GPIO 0 and 1) prints a status line at
+5 Hz, and a line whenever something is switched:
+
+```
+buttons: 0000, l: 128,128, r: 255,128, l2,r2: 255,0 hat: 8, |308:-156| ramp: off 500 ms steer: on 50%
+```
+
+`|throttle:steering|` is what goes to the ESC and servo, in steps of 1.6 us from
+neutral: ±308 is full throttle, ±312 full lock. `steer` is the part of the steering
+range in use. `STALE` at the end means that no controller report is arriving.
 
 If the motor sticks on direction changes, [docs/drive-test.md](docs/drive-test.md)
 describes a bench test that tells the controller, the signal and the ESC apart.
@@ -118,6 +171,12 @@ CMake options (pass to `scripts/build.sh` as `-D<name>=<value>`):
 With a debug probe: `./flash.sh` (programs `build/src/picow_ds4.elf`),
 `./reset.sh`, and `./debug.sh` (OpenOCD + GDB). Set
 `OPENOCD_INTERFACE=cmsis-dap.cfg` when using upstream OpenOCD >= 0.12.
+
+Over Wi-Fi with an EGS probe:
+`scripts/egs-flash.sh <probe address> build/src/picow_ds4.elf`. It checks what is
+connected and backs up the flash first; without a file it takes the test firmware.
+Lift the wheels off the ground. Wiring: [docs/drive-test.md](docs/drive-test.md).
+
 Without a probe, hold BOOTSEL while plugging in and copy the `.uf2` file.
 
 The manual way still works:

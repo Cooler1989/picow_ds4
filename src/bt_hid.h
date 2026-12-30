@@ -20,6 +20,7 @@ void bt_main(void);
 #define BT_HID_BUTTON_L1       0x0001
 #define BT_HID_BUTTON_TRIANGLE 0x8000
 #define BT_HID_BUTTON_CIRCLE   0x4000
+#define BT_HID_BUTTON_CROSS    0x2000
 
 // Values of bt_hid_state.hat (D-pad): clockwise from up, 8 when released
 #define BT_HID_HAT_UP   0

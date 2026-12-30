@@ -5,7 +5,16 @@ it takes the first press as a brake, see "Reverse assist" in the
 [README](../README.md). Measured on one motor wire with the wheels up, at 15, 25
 and 35 %: without the assist the ESC drove the other way 0.44 to 0.6 s after it
 began to brake, or not within 0.8 s; with it after 0.06 to 0.4 s, depending on
-the times used, in 26 of 26 changes.
+the times used, in 26 of 26 changes. The controller, the radio link and the pulse
+widths were fine, and the throttle ramp is not needed.
+
+**Known on this car: extra pulses on GPIO 6.** With almost every throttle pulse the
+Pico sees a second one of about 0 us on GPIO 6. GPIO 7 with the same signal, and the
+steering pins, are clean, so it looks like ringing on the wire to the ESC. The ESC
+drives normally despite it. But the tests count it: `input` and `stress` report
+irregular pulses, and `bench` stops with "signal FAULT". As long as the only
+complaint is one extra pulse per period, the signal is fine. A short wire, or a
+resistor of some 100 ohms in series at the Pico, should remove it (not tried).
 
 A separate test firmware runs scripted direction changes and reports, 50 times
 per second, what the controller sent and which pulses were really measured on
@@ -120,9 +129,12 @@ keep the trigger pressed and post an event:
 - press **Square** on the controller, or
 - type a note on the laptop and press Enter ("stuck, LED on, humming").
 
-The reverse assist is on and the ramp off, as in the normal firmware; Circle and
-Triangle switch them to compare. The scripted trials below run without both. Record some direction changes that work,
-too: the report compares both. Ctrl-C ends the recording and writes
+The reverse assist and the steering limit are on and the ramp off, as in the normal
+firmware; Circle, Cross and Triangle switch them to compare. The scripted trials
+below run without assist and ramp, and with the steering centred.
+
+Record some direction changes that work, too: the report compares both. Ctrl-C ends
+the recording and writes
 
 - `logs/<time>-log.log`: everything,
 - `logs/<time>-log-event<N>.txt`: 5 s before to 1.5 s after each event, sample
@@ -173,8 +185,35 @@ From the voltages between the three motor wires it tells:
 | ESC powers the phases, but the motor does not turn | voltage, but no steady sequence |
 | ESC does not drive the motor       | all wires quiet; a full brake looks the same |
 
-This was only tried with a simulated motor so far. Compare the first `--check`
-with what the wheels do.
+`bench` was only tried with a simulated motor so far, and the extra pulses described
+at the top stop it on this car. The results below come from separate scripts that
+used the same firmware commands and one or two scope channels.
+
+## What the oscilloscope showed
+
+Two motor wires, wheels off the ground, 2S battery. Recorded and viewed with
+`mso record` and `mso view` of the scope project; its `docs/recording.md` explains
+how, with this motor as the example.
+
+- **Driving.** One wire is held at battery voltage, one is switched to ground 8000
+  times per second, the third is not connected. At 25 % throttle each pulse lasts
+  23 us, and the current has stopped again after another 20 us.
+- **Finding the position.** The motor has no sensor. The ESC watches the free wire:
+  about 30 degrees after it is let go, it passes half the battery voltage, and 30
+  degrees later the ESC switches on. At standstill there is nothing to see, so it
+  has to start blind.
+- **Speed.** 137, 216 and 282 electrical turns per second at 15, 25 and 35 %. The
+  motor makes 15.5 mV per Hz between two wires.
+- **Braking.** The ESC shorts the wires in pulses and the motor works as a
+  generator. At 35 % it slows down 3.3 times faster than coasting, less and less
+  towards standstill.
+- **The fault.** In one recording at 35 % without the assist, the ESC braked to
+  standstill and then switched off, for the remaining 0.5 s of the command. In
+  others it started by itself after a pause. Why it differs is not known.
+- **Energy, estimated.** Running at 25 %, about three quarters of the battery's
+  energy become motion, the rest heat. At the first moment of a start it is all
+  heat. When braking from 35 %, about 40 % of the motion goes back to the supply.
+  Real power needs a current probe.
 
 ## Reading the result
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Clean, from-scratch build check (also what CI runs).
 #
-# Builds each type in BUILD_TYPES, plus the bench test firmware, in a fresh temporary directory with
-# -Wall -Wextra -Werror on the project's own sources, then checks the
-# outputs exist and the image fits in flash.
+# Builds each type in BUILD_TYPES, plus the bench test firmware, in a fresh
+# temporary directory with -Wall -Wextra -Werror on the project's own sources,
+# then checks the outputs exist and the image fits in flash.
 #
 # Environment:
 #   PICO_SDK_PATH  see scripts/build.sh

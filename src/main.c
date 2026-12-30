@@ -44,6 +44,15 @@
 // half-range (128): 40 -> +-5 stick units
 #define STEERING_DEADZONE_PROMILLE 40
 
+// Steering limit: the faster the car, the smaller the steering range. Cross
+// switches it on/off. There is no speed sensor, so the speed is only guessed
+// from the throttle sent to the ESC, following it with some inertia. Spinning
+// wheels or a blocked car make the guess wrong: switch it off for drifting.
+#define STEER_LIMIT_REDUCTION 50   // % taken off the range at full throttle
+#define STEER_LIMIT_RISE_MS 300    // time constants: getting faster, and
+#define STEER_LIMIT_FALL_MS 1000   // rolling on after the trigger is released
+#define THROTTLE_FULL 308          // output at a fully pressed trigger
+
 // Outputs go to neutral if no controller report arrived for this long
 // (out of range, controller off/flat, link stalled before the Bluetooth
 // supervision timeout notices).
@@ -297,6 +306,43 @@ static int16_t reverse_assist_update(struct reverse_assist *assist, int16_t targ
 	return 0;
 }
 
+struct steering_limit {
+	bool enabled;
+	bool prev_toggle;
+	int32_t speed; // guessed, 0 .. THROTTLE_FULL * RAMP_SCALE
+};
+
+static void steering_limit_buttons(struct steering_limit *limit, const struct bt_hid_state *state)
+{
+	bool toggle = state->buttons & BT_HID_BUTTON_CROSS;
+
+	if (toggle && !limit->prev_toggle) {
+		limit->enabled = !limit->enabled;
+		printf("Steering limit %s\n", limit->enabled ? "ON" : "OFF");
+	}
+	limit->prev_toggle = toggle;
+}
+
+// Call once per control loop iteration with the throttle that is sent out.
+// Returns how much of the steering range to use, in percent.
+static int32_t steering_limit_update(struct steering_limit *limit, int16_t throttle)
+{
+	int32_t goal = (throttle < 0 ? -throttle : throttle) * RAMP_SCALE;
+
+	if (goal > THROTTLE_FULL * RAMP_SCALE) {
+		goal = THROTTLE_FULL * RAMP_SCALE;
+	}
+	// Also while switched off, so that it is right when switched on
+	limit->speed += (goal - limit->speed) * LOOP_PERIOD_MS /
+		(goal > limit->speed ? STEER_LIMIT_RISE_MS : STEER_LIMIT_FALL_MS);
+
+	if (!limit->enabled) {
+		return 100;
+	}
+	const int32_t full = THROTTLE_FULL * RAMP_SCALE;
+	return 100 - (STEER_LIMIT_REDUCTION * limit->speed + full / 2) / full;
+}
+
 int main(void)
 {
 	stdio_init_all();
@@ -343,6 +389,7 @@ int main(void)
 		.time_index = RAMP_DEFAULT_INDEX,
 	};
 	struct reverse_assist assist = { .enabled = true };
+	struct steering_limit steer_limit = { .enabled = true };
 	bool armed = false;
 	unsigned int iteration = 0;
 	for ( ;; ) {
@@ -379,6 +426,7 @@ int main(void)
 		reverse_assist_buttons(&assist, &state);
 		uint16_t tap_ms = assist.enabled ? ASSIST_TAP_MS : 0;
 		uint16_t neutral_ms = ASSIST_NEUTRAL_MS;
+		steering_limit_buttons(&steer_limit, &state);
 #ifdef PICOW_DS4_TEST
 		// From here on state may hold a scripted trial's values
 		drive_test_override(&state, armed, fresh, &ramp_ms, &tap_ms, &neutral_ms);
@@ -396,6 +444,10 @@ int main(void)
 		bool direct;
 		throttle = reverse_assist_update(&assist, throttle, tap_ms, neutral_ms, &direct);
 		throttle = throttle_ramp_update(&ramp, throttle, direct ? 0 : ramp_ms);
+		// Scale what is left after the pulse limit, or the outer part of the
+		// stick would still reach the full range
+		int32_t steer_percent = steering_limit_update(&steer_limit, throttle);
+		steering = clamp_pulse(steering) * steer_percent / 100;
 		chassis_set(&chassis, throttle, steering);
 #ifdef PICOW_DS4_TEST
 		drive_test_output(throttle, ramp_ms != 0);
@@ -404,10 +456,11 @@ int main(void)
 		if (STATUS_PRINT_EVERY == 0 || ++iteration % STATUS_PRINT_EVERY != 0) {
 			continue;
 		}
-		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d| ramp: %s %u ms%s\n",
+		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d| ramp: %s %u ms steer: %s %ld%%%s\n",
 				state.buttons, state.lx, state.ly, state.rx, state.ry,
 				state.l2, state.r2, state.hat, throttle, steering,
 				ramp.enabled ? "on" : "off", ramp_times_ms[ramp.time_index],
+				steer_limit.enabled ? "on" : "off", (long)steer_percent,
 				fresh ? "" : " STALE");
 	}
 }

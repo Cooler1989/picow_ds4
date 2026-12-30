@@ -418,9 +418,8 @@ int main(void)
 
 		if (on_trial && state.timestamp_us != 0) {
 			// The controller works, so also the next update can be started
-			ota_app_confirm();
+			printf("New version %s\n", ota_app_confirm() ? "confirmed" : "NOT confirmed");
 			on_trial = false;
-			printf("New version confirmed\n");
 		}
 
 		// Both triggers fully pressed arms the outputs. Losing the

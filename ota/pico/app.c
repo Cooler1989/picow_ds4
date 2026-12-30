@@ -34,11 +34,10 @@ bool ota_app_on_trial(void)
 	return !state.confirmed && state.slot == ota_app_slot();
 }
 
-void ota_app_confirm(void)
+bool ota_app_confirm(void)
 {
-	if (ota_app_on_trial()) {
+	return !ota_app_on_trial() ||
 		ota_state_store(&(struct ota_state){ .slot = ota_app_slot(), .confirmed = true });
-	}
 }
 
 void ota_app_request_update_mode(void)

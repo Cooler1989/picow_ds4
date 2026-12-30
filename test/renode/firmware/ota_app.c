@@ -63,8 +63,7 @@ int main(void)
 	for ( ;; ) {
 		switch (getchar()) {
 		case 'c':
-			ota_app_confirm();
-			printf("confirmed: %s\n", ota_app_on_trial() ? "no" : "yes");
+			printf("confirmed: %s\n", ota_app_confirm() && !ota_app_on_trial() ? "yes" : "no");
 			break;
 		case 't': // what a finished update does
 			printf("trial: %s\n", ota_state_store(&(struct ota_state){

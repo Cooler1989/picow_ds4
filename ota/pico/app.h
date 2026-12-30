@@ -13,8 +13,9 @@ const char *ota_app_version(void);
 // then running with a timeout of OTA_TRIAL_WATCHDOG_MS.
 bool ota_app_on_trial(void);
 
-// This firmware works, keep it. Does nothing if it is not on trial.
-void ota_app_confirm(void);
+// This firmware works, keep it. Does nothing if it is not on trial. Returns
+// false if that could not be written: it is then still on trial.
+bool ota_app_confirm(void);
 
 // Restart into the update mode. That mode lasts for one start: any reset
 // after it is a normal start again.

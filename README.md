@@ -45,6 +45,7 @@ the other direction brakes first.
 | Circle             | [Reverse assist](#reverse-assist) on/off            | on              |
 | Triangle           | [Throttle ramp](#throttle-ramp-experimental) on/off | off             |
 | D-pad up / down    | Longer / shorter throttle ramp                      | 500 ms          |
+| Share + Options, 3 s | [Update over Wi-Fi](#updating-over-wi-fi), triggers released | normal mode |
 
 The switches also work while the car is not armed. Nothing on the controller shows
 their state; the UART console does.
@@ -130,6 +131,21 @@ range in use. `STALE` at the end means that no controller report is arriving.
 If the motor sticks on direction changes, [docs/drive-test.md](docs/drive-test.md)
 describes a bench test that tells the controller, the signal and the ESC apart.
 
+## Updating over Wi-Fi
+
+After the first flash by cable, new firmware can be installed from a phone or laptop:
+
+1. `scripts/build.sh`
+2. Hold Share + Options on the controller for 3 s, with the triggers released.
+3. Run `scripts/ota.sh` on the laptop. Or on a phone: join the Wi-Fi `picow-ds4`
+   (password in `ota-wifi.conf`), open http://192.168.4.1 and choose
+   `build/src/picow_ds4.ota`.
+4. Press PS. The new version is kept once the controller connects.
+
+Any reset leads back to normal driving. If an update fails, or does not work, the car
+keeps or gets back its previous version. Details: [docs/ota-update.md](docs/ota-update.md).
+It is **not tested on the car yet**.
+
 ## Building
 
 The DS4 has a large HID descriptor, which doesn't fit in upstream BTStack's
@@ -145,8 +161,9 @@ PICO_SDK_PATH=/your/path/to/pico-sdk scripts/build.sh
 ```
 
 `PICO_SDK_PATH` defaults to a `pico-sdk` checkout next to this repository.
-`BUILD_DIR` and `BUILD_TYPE` can be set the same way. The `.uf2` file will be
-`build/src/picow_ds4.uf2`.
+`BUILD_DIR` and `BUILD_TYPE` can be set the same way. pico-sdk needs its submodules
+`lib/cyw43-driver` and `lib/lwip`. The results are in `build/src/`: `picow_ds4.uf2` and
+`picow_ds4.elf` to flash by cable, `picow_ds4.ota` to install over Wi-Fi.
 
 To check that the project builds from scratch (Debug and RelWithDebInfo, with
 `-Wall -Wextra -Werror` on this project's sources), run:
@@ -155,7 +172,8 @@ To check that the project builds from scratch (Debug and RelWithDebInfo, with
 scripts/check-build.sh
 ```
 
-CI runs the same check on every push (`.github/workflows/build.yml`).
+CI runs the same check on every push (`.github/workflows/build.yml`), and the
+[tests of the update](docs/ota-update.md#tests).
 
 CMake options (pass to `scripts/build.sh` as `-D<name>=<value>`):
 
@@ -178,6 +196,9 @@ connected and backs up the flash first; without a file it takes the test firmwar
 Lift the wheels off the ground. Wiring: [docs/drive-test.md](docs/drive-test.md).
 
 Without a probe, hold BOOTSEL while plugging in and copy the `.uf2` file.
+
+All of these also write the bootloader, and start with the flashed firmware whatever
+was installed over Wi-Fi before.
 
 The manual way still works:
 

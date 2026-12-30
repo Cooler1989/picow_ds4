@@ -22,14 +22,28 @@
 - **2. Update file and slot writer, ~10 min. DONE** (`ota/writer.c`, `tools/ota_image.py`). *Test on the PC:* cut, corrupted, oversized and wrong-board files. *In Renode:* a full update fed over the UART, then a reset halfway.
 - **3. Web page, upload handling, `scripts/ota.sh`, ~10 min. DONE** (`ota/net/`, `scripts/test-net.sh`: with the car's real network code too). *Test on the PC:* the same C code behind a local server, with a browser and `curl`, dropped connections and odd packet sizes.
 - **4. Wi-Fi mode and button trigger in the firmware, ~10 min. DONE** (`src/ota_mode.c`, `src/ota_trigger.c`). *Test:* trigger logic on the PC (too short, trigger pressed, throttle not neutral, controller lost); strict builds of all variants.
-- **5. Real car, wheels up, ~1 h with you.** One last flash by probe, after a backup. *Test:* pairing kept, driving unchanged, 5 updates in a row, Wi-Fi lost and power cut during upload, a deliberately broken firmware, output pins on the scope.
-- **6. README, CI, `egs-flash.sh` for the new layout, ~10 min.** *Test:* CI runs the PC and Renode tests on each push.
+- **5. Real car, wheels up, ~1 h with you. OPEN**, see the list below.
+- **6. README, CI, `egs-flash.sh` for the new layout, ~10 min. DONE**, before phase 5. *Test:* CI runs the PC and Renode tests on each push.
 
 ## Limits and risks
 - Renode has no Wi-Fi chip, Bluetooth or PWM: the access point, the controller and the output pins are only tested in phase 5.
 - The Wi-Fi network stack is linked into the normal firmware too, so driving must be rechecked in phase 5.
 - The bootloader itself cannot be updated over Wi-Fi; that needs the probe or BOOTSEL.
 
-## Please confirm or change
+## Decided
 - Share + Options for 3 s as the trigger.
 - The car's own Wi-Fi network, which also works outdoors, rather than joining your home network.
+
+## Phase 5, on the car
+Wheels off the ground. The UART console shows most of it (`tools/drive_test.py log`).
+- [ ] Back up the flash, flash `picow_ds4.elf` by probe. The controller connects without pairing.
+- [ ] Driving, steering limit, reverse assist and disarming on a lost controller work as before.
+- [ ] Share + Options: starts the update mode after 3 s, not while armed and driving.
+- [ ] Scope on the ESC and servo pins from the button press until driving again: no pulse but neutral.
+- [ ] Update from a phone (Android and iPhone if possible) and with `scripts/ota.sh`. How long does it take?
+- [ ] New version is confirmed when the controller connects ("New version confirmed" on the console).
+- [ ] Five updates in a row, ending in both slots.
+- [ ] Walk away with the phone during an update; switch the car off during an update.
+- [ ] A firmware built to hang at the start: the old one returns after three starts.
+- [ ] Power switched off and on in the update mode: normal mode.
+- [ ] Range and response of the controller are unchanged with the network code linked in.

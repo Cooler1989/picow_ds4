@@ -85,7 +85,8 @@ The controller remembers the Pico's Bluetooth address, which belongs to the
 board, and the firmware contains the controller's address. That is all it takes:
 no pairing key is stored on the Pico. (The last 8 KB of its flash are reserved
 for keys, but they stay empty: the Bluetooth stack may only write there after
-core 0 called `flash_safe_execute_core_init()`, which this firmware does not.)
+core 0 called `flash_safe_execute_core_init()`, which this firmware does not. Core 1
+does, for the [updates over Wi-Fi](ota-update.md), but that only lets core 0 write.)
 Flashing does not change any of this. To keep the connection:
 
 - Use the same Pico W.

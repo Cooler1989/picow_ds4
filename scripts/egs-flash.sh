@@ -8,6 +8,9 @@
 # is connected to it, and that the image stays clear of the pairing. It saves
 # the whole flash to backups/ and compares the pairing afterwards.
 #
+# The file contains the bootloader too (docs/ota-update.md): the car then starts
+# this firmware, whatever was installed over Wi-Fi before.
+#
 # Environment: EGS = the egs command (default: from PATH or ~/projects).
 set -euo pipefail
 
@@ -22,7 +25,7 @@ if [[ "${1:-}" == --backup-only ]]; then
 	backup_only=1
 	shift
 fi
-[[ $# -ge 1 && $# -le 2 ]] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 1 && $# -le 2 ]] || { sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2; }
 PROBE="$1"
 ELF="${2:-$ROOT/build-test/src/picow_ds4.elf}"
 [[ -x "$EGS" ]] || die "egs not found, set EGS=/path/to/egs"
@@ -51,6 +54,8 @@ open(sys.argv[3], "xb").write(data)
 if [[ "$backup_only" == 0 ]]; then
 	[[ -f "$ELF" ]] || die "$ELF not found (build it: scripts/build-test.sh)"
 	end=$((16#$(arm-none-eabi-nm "$ELF" | sed -n 's/ . __flash_binary_end$//p')))
+	arm-none-eabi-objdump -h "$ELF" | grep -qE ' (\.ota_bootloader|\.boot2) ' ||
+		die "$ELF has no bootloader, take picow_ds4.elf"
 	((end > 0x10000000 && end <= PAIRING)) || die "$ELF would overwrite the Bluetooth pairing"
 fi
 

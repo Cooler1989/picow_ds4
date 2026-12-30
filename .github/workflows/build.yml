@@ -4,12 +4,13 @@ on:
   push:
   pull_request:
 
+env:
+  # Must match the btstack submodule, see README "Known Issues".
+  PICO_SDK_REF: "1.5.1"
+
 jobs:
   build:
     runs-on: ubuntu-24.04
-    env:
-      # Must match the btstack submodule, see README "Known Issues".
-      PICO_SDK_REF: "1.5.1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,3 +40,44 @@ jobs:
             build/src/picow_ds4.uf2
             build/src/picow_ds4.elf
             build/src/picow_ds4.ota
+
+  # Tests of the update over Wi-Fi, docs/ota-update.md
+  test-host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/test-host.sh
+
+  test-net:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch pico-sdk
+        run: |
+          git clone --depth 1 --branch "$PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/lwip
+          echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
+      - run: sudo modprobe tun || true
+      - run: scripts/test-net.sh
+
+  test-renode:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib build-essential cmake
+      - name: Fetch pico-sdk
+        run: |
+          git clone --depth 1 --branch "$PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/cyw43-driver lib/lwip
+          echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
+      - run: scripts/test-renode.sh
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: renode-results
+          path: build-renode/results

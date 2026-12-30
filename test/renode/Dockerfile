@@ -11,6 +11,8 @@ RUN git init -q /opt/model && cd /opt/model \
  && git checkout -q FETCH_HEAD && rm -rf .git \
  && grep -rl --include='*.resc' --include='*.repl' ApplySVD . | xargs sed -i '/ApplySVD/d'
 # ^ register names for the log, downloaded at every start: the tests run offline
+COPY ssi-races.patch /tmp/
+RUN cd /opt/model && git apply /tmp/ssi-races.patch
 RUN dotnet build /opt/model/emulation/Peripherals.csproj -c Release -p:RenodePath=/opt/renode
 
 FROM python:3.12-slim-trixie

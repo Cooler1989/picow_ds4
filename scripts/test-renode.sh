@@ -40,6 +40,8 @@ cmake -S "$ROOT/test/renode/firmware" -B "$BUILD_DIR" -DPICO_BOARD=pico \
 	cmake --build "$BUILD_DIR" -j "$(nproc)" >>"$LOG" 2>&1 ||
 	{ tail -n 40 "$LOG"; die "build failed, see $LOG"; }
 
+[[ -f "$BUILD_DIR/erased.bin" ]] || head -c 2M /dev/zero | tr '\0' '\377' >"$BUILD_DIR/erased.bin"
+
 echo "== container"
 docker build -q -t "$IMAGE" "$ROOT/test/renode" 2>&1 | grep -v -e DEPRECATED -e buildx -e BuildKit -e "^$"
 

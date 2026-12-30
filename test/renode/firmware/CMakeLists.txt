@@ -17,3 +17,15 @@ add_compile_options(-Wall -Wextra -Werror)
 add_executable(emulator_check emulator_check.c)
 target_link_libraries(emulator_check
 	pico_stdlib pico_multicore pico_flash hardware_exception hardware_flash hardware_watchdog)
+
+# A stand-in for the car's firmware, with the real bootloader and OTA code
+# Emulating the usual 8 s takes half a minute
+add_compile_definitions(OTA_TRIAL_WATCHDOG_MS=500)
+include(${CMAKE_CURRENT_LIST_DIR}/../../../ota/ota.cmake)
+foreach(slot A B)
+	string(TOLOWER ota_app_${slot} target)
+	add_executable(${target} ota_app.c)
+	target_link_libraries(${target} pico_stdlib pico_multicore)
+	ota_slot_target(${target} ${slot})
+	pico_add_extra_outputs(${target})
+endforeach()

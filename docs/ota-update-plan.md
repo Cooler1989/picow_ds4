@@ -9,7 +9,7 @@
 - In OTA mode the ESC and servo pins are not driven, as in today's Bluetooth failure case.
 
 ## Design
-- **Two slots:** a small bootloader (32 KB), its state (8 KB), then slots A and B of about 960 KB each. Today's image is 341 KB. The controller pairing in the last 8 KB is never touched.
+- **Two slots:** a small bootloader (32 KB), its state (8 KB), then slots A and B of 1000 KB each. Today's image is 341 KB. The controller pairing in the last 8 KB is never touched.
 - **An upload only writes the unused slot,** so a lost connection or power cut leaves the running firmware intact. The slot becomes bootable only after its length, board ID and CRC32 are checked.
 - **One update file holds two builds,** one per slot, because the RP2040 runs code from fixed addresses. The device picks the right one.
 - **Trial start:** new firmware counts as good once the controller connects, which proves the next OTA can be started. After 3 starts without that, or on a hang (watchdog), the old version returns.
@@ -18,7 +18,7 @@
 
 ## Phases, each ending with tests and a commit
 - **0. Emulator, ~10 min. DONE** (`scripts/test-renode.sh`). Renode 1.17.1 with the `Renode_RP2040` model, in Docker. *Test:* a small program writes flash, reboots by watchdog and reads its flag back. If this fails, boot tests move to the real board.
-- **1. Bootloader and slots, ~15 min.** *Test in Renode:* start A, start B, damaged slot, 3 failed trials, a hang, reset at each step of a state write.
+- **1. Bootloader and slots, ~15 min. DONE** (`ota/`, `scripts/test-host.sh`). *Test in Renode:* start A, start B, damaged slot, 3 failed trials, a hang, reset at each step of a state write.
 - **2. Update file and slot writer, ~10 min.** *Test on the PC:* cut, corrupted, oversized and wrong-board files. *In Renode:* a full update fed over the UART, then a reset halfway.
 - **3. Web page, upload handling, `scripts/ota.sh`, ~10 min.** *Test on the PC:* the same C code behind a local server, with a browser and `curl`, dropped connections and odd packet sizes.
 - **4. Wi-Fi mode and button trigger in the firmware, ~10 min.** *Test:* trigger logic on the PC (too short, trigger pressed, throttle not neutral, controller lost); strict builds of all variants.

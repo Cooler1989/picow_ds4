@@ -277,10 +277,10 @@ static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *pack
 		case HID_SUBEVENT_REPORT:
 			if (hid_host_descriptor_available){
 				hid_host_handle_interrupt_report(hid_subevent_report_get_report(packet), hid_subevent_report_get_report_len(packet));
-			} else {
-				printf("No hid host descriptor available\n");
-				printf_hexdump(hid_subevent_report_get_report(packet), hid_subevent_report_get_report_len(packet));
 			}
+			// Reports before the descriptor are dropped silently: they come
+			// faster than the UART can print them, and printing here holds
+			// the lock bt_hid_get_latest() waits for, until the watchdog bites
 			break;
 		case HID_SUBEVENT_SET_PROTOCOL_RESPONSE:
 			status = hid_subevent_set_protocol_response_get_handshake_status(packet);

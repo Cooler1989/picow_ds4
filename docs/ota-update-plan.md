@@ -36,13 +36,14 @@
 
 ## Phase 5, on the car
 Wheels off the ground. The UART console shows most of it (`tools/drive_test.py log`).
-- [ ] **First, with the motor disconnected:** full throttle, then halt the processor by probe. The scope shows neutral within 70 ms, and after resuming the throttle stays off until the triggers are released.
-- [ ] Back up the flash, flash `picow_ds4.elf` by probe. The controller connects without pairing.
+- [x] **First, with the motor disconnected:** full throttle, then halt the processor by probe (`tools/halt_test.py`). The old firmware held full throttle, the new one goes to neutral and stays there until the triggers are released.
+- [ ] The same on the scope: neutral within 70 ms.
+- [x] Back up the flash, flash `picow_ds4.elf` by probe. The controller connects without pairing.
 - [ ] Driving, steering limit, reverse assist and disarming on a lost controller work as before.
 - [ ] Share + Options: starts the update mode after 3 s, not while armed and driving.
 - [ ] Scope on the ESC and servo pins from the button press until driving again: no pulse but neutral.
 - [ ] Update from a phone (Android and iPhone if possible) and with `scripts/ota.sh`. How long does it take?
-- [ ] New version is confirmed when the controller connects ("New version confirmed" on the console).
+- [x] New version is confirmed when the controller connects ("New version confirmed" on the console).
 - [ ] Five updates in a row, ending in both slots.
 - [ ] Walk away with the phone during an update; switch the car off during an update.
 - [ ] A firmware built to hang at the start: the old one returns after three starts.

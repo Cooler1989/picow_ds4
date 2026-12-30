@@ -12,6 +12,10 @@
 #include "app.h"
 #include "flash_cores.h"
 #include "state.h"
+#include "writer.h"
+
+// The test puts an update file here
+#define FILE_ADDRESS 0x20020000
 
 static void core1_main(void)
 {
@@ -22,12 +26,30 @@ static void core1_main(void)
 	}
 }
 
+static void write_update(void)
+{
+	static struct ota_writer writer;
+	const struct ota_file_header *header = (const void *)FILE_ADDRESS;
+	const uint32_t size = header->size;
+
+	bool ok = ota_writer_begin(&writer, ota_app_slot(), size);
+	for (uint32_t done = 0; ok && done < size; ) {
+		// As from the network
+		uint32_t part = size - done < 1460 ? size - done : 1460;
+		ok = ota_writer_data(&writer, (const uint8_t *)FILE_ADDRESS + done, part);
+		done += part;
+		printf("received %lu\n", (unsigned long)done);
+	}
+	ok = ok && ota_writer_finish(&writer);
+	printf("update: %s\n", ok ? "ok" : writer.error);
+}
+
 int main(void)
 {
 	stdio_init_all();
 
 	bool update_mode = ota_app_take_update_request();
-	printf("app: slot %c%s%s\n", 'A' + ota_app_slot(),
+	printf("app: %s, slot %c%s%s\n", ota_app_version(), 'A' + ota_app_slot(),
 			ota_app_on_trial() ? ", on trial" : "",
 			update_mode ? ", UPDATE MODE" : "");
 	if (!update_mode) {
@@ -49,6 +71,9 @@ int main(void)
 				.slot = ota_app_slot() ^ 1,
 				.starts = OTA_TRIAL_STARTS,
 			}) ? "ok" : "failed");
+			break;
+		case 'w':
+			write_update();
 			break;
 		case 'u':
 			ota_app_request_update_mode();

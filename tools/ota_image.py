@@ -3,10 +3,12 @@
 
   ota_image.py seal --address ADDR FIRMWARE.elf OUT.slot.bin
         fill in the header of a firmware built for a slot (in the .elf too)
+  ota_image.py pack OUT.ota A.slot.bin B.slot.bin
+        make an update file of the same firmware built for both slots
   ota_image.py info FILE
-        show what is in a file
+        show and check what is in a .slot.bin or .ota file
 
-See ota/image.h for the format.
+See ota/image.h and ota/writer.h for the formats.
 """
 
 import argparse
@@ -22,6 +24,10 @@ IMAGE_MAGIC = 0x49345344
 IMAGE_FORMAT = 1
 BOARD = b"picow_ds4"
 IMAGE_HEADER = struct.Struct("<5I16s32s")
+FILE_MAGIC = b"DS4OTA1\0"
+FILE_HEADER = struct.Struct("<8s16sI4I")
+SLOT_OFFSETS = (0x00A000, 0x104000)  # ota/layout.h
+SLOT_SIZE = 0x0FA000
 
 
 class Error(Exception):
@@ -108,8 +114,45 @@ def show_image(image):
           f"{image['size']} bytes, {'ok' if image['ok'] else 'DAMAGED'}")
 
 
+def pack(args):
+    images = [args.slot_a.read_bytes(), args.slot_b.read_bytes()]
+    infos = [parse_image(image) for image in images]
+    for info, offset, image in zip(infos, SLOT_OFFSETS, images):
+        if not info["ok"] or info["offset"] != offset or len(image) > SLOT_SIZE:
+            raise Error("damaged image, or not for this slot")
+    if infos[0]["version"] != infos[1]["version"]:
+        raise Error("the images are different versions")
+
+    body = b""
+    places = []
+    for image in images:
+        places += [HEADER_SIZE + len(body), len(image)]
+        body += image + b"\xff" * (-len(image) % HEADER_SIZE)
+    head = FILE_HEADER.pack(FILE_MAGIC, BOARD, HEADER_SIZE + len(body), *places)
+    head += struct.pack("<I", zlib.crc32(head))
+    args.out.write_bytes(head.ljust(HEADER_SIZE, b"\xff") + body)
+
+
+def parse_file(data):
+    """The two images in an update file."""
+    if data[:len(FILE_MAGIC)] != FILE_MAGIC or len(data) < HEADER_SIZE:
+        raise Error("not an update file")
+    if zlib.crc32(data[:FILE_HEADER.size]) != struct.unpack_from("<I", data, FILE_HEADER.size)[0]:
+        raise Error("damaged header")
+    _, _, size, *places = FILE_HEADER.unpack_from(data)
+    if size != len(data):
+        raise Error(f"incomplete: {len(data)} of {size} bytes")
+    return [parse_image(data[start:start + length])
+            for start, length in zip(places[::2], places[1::2])]
+
+
 def info(args):
-    show_image(parse_image(args.file.read_bytes()))
+    data = args.file.read_bytes()
+    images = parse_file(data) if data.startswith(FILE_MAGIC) else [parse_image(data)]
+    for image in images:
+        show_image(image)
+    if not all(image["ok"] for image in images):
+        raise Error("damaged")
 
 
 def main():
@@ -123,6 +166,12 @@ def main():
     sub.add_argument("elf", type=Path)
     sub.add_argument("out", type=Path)
     sub.set_defaults(run=seal)
+
+    sub = commands.add_parser("pack")
+    sub.add_argument("out", type=Path)
+    sub.add_argument("slot_a", type=Path)
+    sub.add_argument("slot_b", type=Path)
+    sub.set_defaults(run=pack)
 
     sub = commands.add_parser("info")
     sub.add_argument("file", type=Path)

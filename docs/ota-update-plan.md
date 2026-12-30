@@ -19,7 +19,7 @@
 ## Phases, each ending with tests and a commit
 - **0. Emulator, ~10 min. DONE** (`scripts/test-renode.sh`). Renode 1.17.1 with the `Renode_RP2040` model, in Docker. *Test:* a small program writes flash, reboots by watchdog and reads its flag back. If this fails, boot tests move to the real board.
 - **1. Bootloader and slots, ~15 min. DONE** (`ota/`, `scripts/test-host.sh`). *Test in Renode:* start A, start B, damaged slot, 3 failed trials, a hang, reset at each step of a state write.
-- **2. Update file and slot writer, ~10 min.** *Test on the PC:* cut, corrupted, oversized and wrong-board files. *In Renode:* a full update fed over the UART, then a reset halfway.
+- **2. Update file and slot writer, ~10 min. DONE** (`ota/writer.c`, `tools/ota_image.py`). *Test on the PC:* cut, corrupted, oversized and wrong-board files. *In Renode:* a full update fed over the UART, then a reset halfway.
 - **3. Web page, upload handling, `scripts/ota.sh`, ~10 min.** *Test on the PC:* the same C code behind a local server, with a browser and `curl`, dropped connections and odd packet sizes.
 - **4. Wi-Fi mode and button trigger in the firmware, ~10 min.** *Test:* trigger logic on the PC (too short, trigger pressed, throttle not neutral, controller lost); strict builds of all variants.
 - **5. Real car, wheels up, ~1 h with you.** One last flash by probe, after a backup. *Test:* pairing kept, driving unchanged, 5 updates in a row, Wi-Fi lost and power cut during upload, a deliberately broken firmware, output pins on the scope.

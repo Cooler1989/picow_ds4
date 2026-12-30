@@ -20,12 +20,15 @@ target_link_libraries(emulator_check
 
 # A stand-in for the car's firmware, with the real bootloader and OTA code
 # Emulating the usual 8 s takes half a minute
-add_compile_definitions(OTA_TRIAL_WATCHDOG_MS=500)
+add_compile_definitions(OTA_TRIAL_WATCHDOG_MS=200)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../ota/ota.cmake)
-foreach(slot A B)
-	string(TOLOWER ota_app_${slot} target)
-	add_executable(${target} ota_app.c)
-	target_link_libraries(${target} pico_stdlib pico_multicore)
-	ota_slot_target(${target} ${slot})
-	pico_add_extra_outputs(${target})
+foreach(version old new)
+	foreach(slot A B)
+		string(TOLOWER ota_${version}_${slot} target)
+		add_executable(${target} ota_app.c)
+		target_link_libraries(${target} pico_stdlib pico_multicore)
+		ota_slot_target(${target} ${slot} ${version})
+		pico_add_extra_outputs(${target})
+	endforeach()
 endforeach()
+ota_update_file(${CMAKE_CURRENT_BINARY_DIR}/new.ota ota_new_a ota_new_b)

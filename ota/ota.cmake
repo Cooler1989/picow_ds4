@@ -1,7 +1,8 @@
 # Firmware that can be updated over the air: a bootloader and two slots.
 # Include after pico_sdk_init(), then for each firmware:
 #
-#   ota_slot_target(<target> A|B)
+#   ota_slot_target(<target> A|B [version])    the default version is from git
+#   ota_update_file(<file.ota> <target for A> <target for B>)
 #
 # Slot A's .elf and .uf2 also contain the bootloader: flash those by cable.
 # <target>.slot.bin is what goes into a slot.
@@ -66,6 +67,7 @@ set(OTA_APP_SOURCES
 	${OTA_DIR}/crc32.c
 	${OTA_DIR}/image.c
 	${OTA_DIR}/state.c
+	${OTA_DIR}/writer.c
 	${OTA_DIR}/pico/app.c
 	${OTA_DIR}/pico/flash.c
 )
@@ -84,11 +86,29 @@ function(ota_slot_target target slot)
 			COMPILE_DEFINITIONS "OTA_BOOTLOADER_BIN=\"${OTA_BOOTLOADER_BIN}\""
 			OBJECT_DEPENDS ${OTA_BOOTLOADER_BIN})
 	endif()
+	set(version)
+	if (ARGC GREATER 2)
+		set(version --version ${ARGV2})
+	endif()
 	# Before pico_add_extra_outputs(), which converts the finished file
 	add_custom_command(TARGET ${target} POST_BUILD
-		COMMAND ${Python3_EXECUTABLE} ${OTA_DIR}/../tools/ota_image.py seal
+		COMMAND ${Python3_EXECUTABLE} ${OTA_DIR}/../tools/ota_image.py seal ${version}
 			--address ${OTA_SLOT_${slot}_ADDRESS} $<TARGET_FILE:${target}>
 			$<TARGET_FILE_DIR:${target}>/${target}.slot.bin
 		VERBATIM
 	)
+endfunction()
+
+function(ota_update_file file target_a target_b)
+	set(images)
+	foreach(target ${target_a} ${target_b})
+		list(APPEND images $<TARGET_FILE_DIR:${target}>/${target}.slot.bin)
+	endforeach()
+	add_custom_command(OUTPUT ${file}
+		COMMAND ${Python3_EXECUTABLE} ${OTA_DIR}/../tools/ota_image.py pack ${file} ${images}
+		DEPENDS ${target_a} ${target_b} ${OTA_DIR}/../tools/ota_image.py
+		VERBATIM
+	)
+	get_filename_component(name ${file} NAME)
+	add_custom_target(${name} ALL DEPENDS ${file})
 endfunction()

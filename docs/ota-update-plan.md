@@ -17,7 +17,7 @@
 - **Not reused:** `picowota` erases the only copy of the app; `pico_fota_bootloader` needs SDK 2.2+, this project is on 1.5.1.
 
 ## Phases, each ending with tests and a commit
-- **0. Emulator, ~10 min.** Renode 1.17.1 with the `Renode_RP2040` model, in Docker. *Test:* a small program writes flash, reboots by watchdog and reads its flag back. If this fails, boot tests move to the real board.
+- **0. Emulator, ~10 min. DONE** (`scripts/test-renode.sh`). Renode 1.17.1 with the `Renode_RP2040` model, in Docker. *Test:* a small program writes flash, reboots by watchdog and reads its flag back. If this fails, boot tests move to the real board.
 - **1. Bootloader and slots, ~15 min.** *Test in Renode:* start A, start B, damaged slot, 3 failed trials, a hang, reset at each step of a state write.
 - **2. Update file and slot writer, ~10 min.** *Test on the PC:* cut, corrupted, oversized and wrong-board files. *In Renode:* a full update fed over the UART, then a reset halfway.
 - **3. Web page, upload handling, `scripts/ota.sh`, ~10 min.** *Test on the PC:* the same C code behind a local server, with a browser and `curl`, dropped connections and odd packet sizes.

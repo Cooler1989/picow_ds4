@@ -2,6 +2,9 @@
 build/
 build-*/
 
+# Password of the car's Wi-Fi, made by the first build
+ota-wifi.conf
+
 # clangd index
 .cache/
 

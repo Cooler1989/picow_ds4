@@ -40,6 +40,15 @@ cmake -S "$ROOT/test/renode/firmware" -B "$BUILD_DIR" -DPICO_BOARD=pico \
 	cmake --build "$BUILD_DIR" -j "$(nproc)" >>"$LOG" 2>&1 ||
 	{ tail -n 40 "$LOG"; die "build failed, see $LOG"; }
 
+# The car's firmware, but restarted sooner when it hangs: emulating 8 s is slow.
+# It starts Bluetooth after 1 s
+BUILD_DIR="$BUILD_DIR/car" "$ROOT/scripts/build.sh" -DOTA_TRIAL_WATCHDOG_MS=1200 >"$LOG" 2>&1 ||
+	{ tail -n 40 "$LOG"; die "firmware build failed, see $LOG"; }
+# A state record, see ota/state.c
+python3 -c '
+import struct, sys, zlib
+record = struct.pack("<IIBBBB", 0x53345344, 1, 1, 0, 3, 0)
+sys.stdout.buffer.write(record + struct.pack("<I", zlib.crc32(record)))' >"$BUILD_DIR/trial_b.bin"
 [[ -f "$BUILD_DIR/erased.bin" ]] || head -c 2M /dev/zero | tr '\0' '\377' >"$BUILD_DIR/erased.bin"
 
 echo "== container"

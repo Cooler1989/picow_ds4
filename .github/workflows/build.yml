@@ -23,7 +23,7 @@ jobs:
       - name: Fetch pico-sdk
         run: |
           git clone --depth 1 --branch "$PICO_SDK_REF" https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
-          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/cyw43-driver
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/cyw43-driver lib/lwip
           echo "PICO_SDK_PATH=$RUNNER_TEMP/pico-sdk" >> "$GITHUB_ENV"
 
       - name: Strict clean builds
@@ -38,3 +38,4 @@ jobs:
           path: |
             build/src/picow_ds4.uf2
             build/src/picow_ds4.elf
+            build/src/picow_ds4.ota

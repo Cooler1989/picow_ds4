@@ -20,7 +20,7 @@ target_link_libraries(emulator_check
 
 # A stand-in for the car's firmware, with the real bootloader and OTA code
 # Emulating the usual 8 s takes half a minute
-add_compile_definitions(OTA_TRIAL_WATCHDOG_MS=200)
+set(OTA_TRIAL_WATCHDOG_MS 200)
 include(${CMAKE_CURRENT_LIST_DIR}/../../../ota/ota.cmake)
 foreach(version old new)
 	foreach(slot A B)

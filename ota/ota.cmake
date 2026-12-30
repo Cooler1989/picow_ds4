@@ -2,6 +2,7 @@
 # Include after pico_sdk_init(), then for each firmware:
 #
 #   ota_slot_target(<target> A|B [version])    the default version is from git
+#   ota_net_sources(<target>)                  the update page, needs lwIP
 #   ota_update_file(<file.ota> <target for A> <target for B>)
 #
 # Slot A's .elf and .uf2 also contain the bootloader: flash those by cable.
@@ -97,6 +98,24 @@ function(ota_slot_target target slot)
 			$<TARGET_FILE_DIR:${target}>/${target}.slot.bin
 		VERBATIM
 	)
+endfunction()
+
+# The update page and its servers, for a target with lwIP
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ota_page/page.h
+	COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/ota_page
+	COMMAND ${Python3_EXECUTABLE} ${OTA_DIR}/../tools/embed_file.py ${OTA_DIR}/net/page.html
+		${CMAKE_CURRENT_BINARY_DIR}/ota_page/page.h ota_page
+	DEPENDS ${OTA_DIR}/net/page.html ${OTA_DIR}/../tools/embed_file.py
+	VERBATIM
+)
+add_custom_target(ota_page DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/ota_page/page.h)
+
+function(ota_net_sources target)
+	set(sources ${OTA_DIR}/net/http.c ${OTA_DIR}/net/server.c)
+	target_sources(${target} PRIVATE ${sources} ${OTA_DIR}/net/dhcpserver.c)
+	set_source_files_properties(${sources} PROPERTIES COMPILE_OPTIONS "${OTA_WARNINGS}")
+	target_include_directories(${target} PRIVATE ${OTA_DIR}/net ${CMAKE_CURRENT_BINARY_DIR}/ota_page)
+	add_dependencies(${target} ota_page)
 endfunction()
 
 function(ota_update_file file target_a target_b)

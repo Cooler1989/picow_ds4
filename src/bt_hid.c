@@ -46,6 +46,7 @@
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
 #include "pico/async_context.h"
+#include "pico/flash.h"
 #include "pico/multicore.h"
 
 #include "btstack_run_loop.h"
@@ -371,6 +372,10 @@ void bt_main(void) {
 	bt_hid_disconnected(remote_addr);
 
 	hci_power_control(HCI_POWER_ON);
+
+	// Lets core 0 pause this core while it writes the flash. Not the other way
+	// round: btstack would start to store pairing keys, see docs/drive-test.md
+	flash_safe_execute_core_init();
 
 	// The async context and controller state are now valid for core 0
 	multicore_fifo_push_blocking(BT_HID_INIT_OK);

@@ -7,6 +7,9 @@ add_executable(ota_bootloader
 	../pico/flash.c
 )
 target_compile_definitions(ota_bootloader PRIVATE OTA_BOOTLOADER=1)
+if (OTA_TRIAL_WATCHDOG_MS) # for the emulator tests
+	target_compile_definitions(ota_bootloader PRIVATE OTA_TRIAL_WATCHDOG_MS=${OTA_TRIAL_WATCHDOG_MS})
+endif()
 target_link_libraries(ota_bootloader
 	pico_stdlib hardware_flash hardware_sync hardware_watchdog hardware_uart)
 pico_enable_stdio_uart(ota_bootloader 1)

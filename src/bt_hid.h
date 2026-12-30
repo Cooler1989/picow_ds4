@@ -18,6 +18,8 @@ void bt_main(void);
 
 // Bits in bt_hid_state.buttons
 #define BT_HID_BUTTON_L1       0x0001
+#define BT_HID_BUTTON_SHARE    0x0010
+#define BT_HID_BUTTON_OPTIONS  0x0020
 #define BT_HID_BUTTON_TRIANGLE 0x8000
 #define BT_HID_BUTTON_CIRCLE   0x4000
 #define BT_HID_BUTTON_CROSS    0x2000
@@ -25,6 +27,7 @@ void bt_main(void);
 // Values of bt_hid_state.hat (D-pad): clockwise from up, 8 when released
 #define BT_HID_HAT_UP   0
 #define BT_HID_HAT_DOWN 4
+#define BT_HID_HAT_RELEASED 8
 
 struct bt_hid_state {
 	uint16_t buttons;

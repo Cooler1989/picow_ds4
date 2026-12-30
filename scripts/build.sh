@@ -28,6 +28,8 @@ fi
 [[ -f "$PICO_SDK_PATH/pico_sdk_init.cmake" ]] || die "PICO_SDK_PATH=$PICO_SDK_PATH is not a pico-sdk checkout"
 [[ -f "$PICO_SDK_PATH/lib/cyw43-driver/src/cyw43.h" ]] \
 	|| die "pico-sdk submodule lib/cyw43-driver missing: run 'git -C $PICO_SDK_PATH submodule update --init lib/cyw43-driver'"
+[[ -f "$PICO_SDK_PATH/lib/lwip/src/Filelists.cmake" ]] \
+	|| die "pico-sdk submodule lib/lwip missing: run 'git -C $PICO_SDK_PATH submodule update --init lib/lwip'"
 [[ -f "$ROOT/btstack/src/btstack.h" ]] \
 	|| die "btstack submodule missing: run 'git submodule update --init --recursive'"
 
@@ -52,7 +54,9 @@ cmake --build "$BUILD_DIR" -j "$JOBS"
 
 ELF="$BUILD_DIR/src/picow_ds4.elf"
 UF2="$BUILD_DIR/src/picow_ds4.uf2"
-[[ -f "$ELF" && -f "$UF2" ]] || die "build finished but $ELF / $UF2 not found"
+OTA="$BUILD_DIR/src/picow_ds4.ota"
+[[ -f "$ELF" && -f "$UF2" && -f "$OTA" ]] || die "build finished but $ELF / $UF2 / $OTA not found"
 
 arm-none-eabi-size "$ELF"
-echo "== OK: $UF2"
+python3 "$ROOT/tools/ota_image.py" info "$OTA"
+echo "== OK, by cable: $UF2 (or .elf), over the air: $OTA"

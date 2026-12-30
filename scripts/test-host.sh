@@ -13,6 +13,7 @@ tests=(
 	"test_boot: test/host/test_boot.c test/host/sim_flash.c ota/crc32.c ota/image.c ota/select.c ota/state.c"
 	"test_writer: test/host/test_writer.c test/host/sim_flash.c ota/crc32.c ota/image.c ota/select.c ota/state.c ota/writer.c"
 	"test_http: test/host/test_http.c test/host/sim_flash.c ota/crc32.c ota/image.c ota/state.c ota/writer.c ota/net/http.c"
+	"test_trigger: test/host/test_trigger.c src/ota_trigger.c"
 )
 
 cd "$ROOT"

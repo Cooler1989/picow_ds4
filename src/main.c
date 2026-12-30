@@ -11,7 +11,11 @@
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 
+#include "app.h"
 #include "bt_hid.h"
+#include "flash_cores.h"
+#include "ota_mode.h"
+#include "ota_trigger.h"
 #ifdef PICOW_DS4_TEST
 #include "drive_test.h"
 #endif
@@ -348,9 +352,14 @@ int main(void)
 	stdio_init_all();
 
 	sleep_ms(1000);
-	printf("Hello\n");
+	printf("Hello, version %s, slot %c\n", ota_app_version(), 'A' + ota_app_slot());
 	if (watchdog_caused_reboot()) {
 		printf("Rebooted by watchdog\n");
+	}
+
+	// Before anything drives the outputs: without a signal the ESC stays off
+	if (ota_app_take_update_request()) {
+		ota_mode_run();
 	}
 
 #ifdef PICOW_DS4_TEST
@@ -361,12 +370,16 @@ int main(void)
 	uint32_t bt_status = 0;
 	if (!multicore_fifo_pop_timeout_us(BT_INIT_TIMEOUT_US, &bt_status) ||
 	    bt_status != BT_HID_INIT_OK) {
-		// Leave the PWM pins undriven: the ESC sees no signal and stays off
+		// Leave the PWM pins undriven: the ESC sees no signal and stays off.
+		// A new firmware on trial is restarted by the bootloader's watchdog.
 		printf("Bluetooth init failed (status 0x%08lx), halting\n", (unsigned long)bt_status);
 		for ( ;; ) {
 			sleep_ms(1000);
 		}
 	}
+
+	ota_flash_other_core_runs();
+	bool on_trial = ota_app_on_trial();
 
 	struct chassis chassis;
 	chassis_init(&chassis);
@@ -390,6 +403,8 @@ int main(void)
 	};
 	struct reverse_assist assist = { .enabled = true };
 	struct steering_limit steer_limit = { .enabled = true };
+	struct ota_trigger ota_trigger = { 0 };
+	int16_t throttle = 0;
 	bool armed = false;
 	unsigned int iteration = 0;
 	for ( ;; ) {
@@ -400,6 +415,13 @@ int main(void)
 		sleep_ms(LOOP_PERIOD_MS);
 #endif
 		bt_hid_get_latest(&state);
+
+		if (on_trial && state.timestamp_us != 0) {
+			// The controller works, so also the next update can be started
+			ota_app_confirm();
+			on_trial = false;
+			printf("New version confirmed\n");
+		}
 
 		// Both triggers fully pressed arms the outputs. Losing the
 		// controller disarms, so it must be re-armed after reconnecting.
@@ -421,6 +443,13 @@ int main(void)
 		bool fresh = state.timestamp_us != 0 &&
 			time_us_64() - state.timestamp_us < INPUT_TIMEOUT_US;
 
+		// throttle is still what was sent out last
+		if (ota_trigger_update(&ota_trigger, &state, fresh, throttle, LOOP_PERIOD_MS)) {
+			printf("Restarting into the update mode\n");
+			chassis_set(&chassis, 0, 0);
+			ota_app_request_update_mode();
+		}
+
 		throttle_ramp_buttons(&ramp, &state);
 		uint16_t ramp_ms = ramp.enabled ? ramp_times_ms[ramp.time_index] : 0;
 		reverse_assist_buttons(&assist, &state);
@@ -433,7 +462,7 @@ int main(void)
 #endif
 
 		// R2 gives the shorter pulse. On this car that is backward, as intended.
-		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
+		throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
 		int16_t steering = -PWM_1000US * stick_deadzone(state.rx - 128) / STEERING_ABS_MAX;
 
 		if (!armed || !fresh) {

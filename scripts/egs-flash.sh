@@ -4,6 +4,8 @@
 #   scripts/egs-flash.sh --backup-only <probe address>
 #   scripts/egs-flash.sh <probe address> [file.elf]    (default: the test firmware)
 #
+# Lift the wheels, and do not drive: this stops the processor, also for the backup.
+#
 # Before writing anything it checks that nobody uses the probe, that an RP2040
 # is connected to it, and that the image stays clear of the pairing. It saves
 # the whole flash to backups/ and compares the pairing afterwards.
@@ -25,7 +27,7 @@ if [[ "${1:-}" == --backup-only ]]; then
 	backup_only=1
 	shift
 fi
-[[ $# -ge 1 && $# -le 2 ]] || { sed -n '2,15s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 1 && $# -le 2 ]] || { sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 2; }
 PROBE="$1"
 ELF="${2:-$ROOT/build-test/src/picow_ds4.elf}"
 [[ -x "$EGS" ]] || die "egs not found, set EGS=/path/to/egs"

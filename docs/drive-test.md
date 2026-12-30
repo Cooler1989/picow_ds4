@@ -120,6 +120,11 @@ scripts/build.sh                          # back to the normal firmware
 scripts/egs-flash.sh $PROBE build/src/picow_ds4.elf
 ```
 
+**Don't use the probe while the car can move.** Every `egs` command except the UART
+stops the processor, `egs read` too. On 2026-12-30 that held full throttle until the
+car hit a wall. Since then the outputs return to neutral by themselves within 70 ms,
+but the driver still loses control. Only the UART is safe.
+
 **Don't use `egs info` on the Pico W:** it puts an RP2040 into its rescue state,
 which stops the car's program until `egs reset --chip RP2040 --probe $PROBE`.
 `egs-flash.sh` reads the chip ID instead and stops if it is another chip.

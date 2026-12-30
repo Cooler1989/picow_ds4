@@ -7,15 +7,18 @@
 
 #include "hardware/gpio.h"
 #include "hardware/pwm.h"
+#include "hardware/structs/timer.h"
 #include "hardware/watchdog.h"
 #include "pico/stdlib.h"
 #include "pico/multicore.h"
 
 #include "app.h"
 #include "bt_hid.h"
+#include "control_guard.h"
 #include "flash_cores.h"
 #include "ota_mode.h"
 #include "ota_trigger.h"
+#include "output_guard.h"
 #ifdef PICOW_DS4_TEST
 #include "drive_test.h"
 #endif
@@ -57,11 +60,6 @@
 #define STEER_LIMIT_FALL_MS 1000   // rolling on after the trigger is released
 #define THROTTLE_FULL 308          // output at a fully pressed trigger
 
-// Outputs go to neutral if no controller report arrived for this long
-// (out of range, controller off/flat, link stalled before the Bluetooth
-// supervision timeout notices).
-#define INPUT_TIMEOUT_US (250 * 1000)
-
 // Control loop period, and how many iterations between status lines on
 // the UART console (0 disables them). Each line takes ~8 ms at 115200
 // baud, so printing every iteration ate ~40% of the loop.
@@ -97,8 +95,8 @@ static const uint16_t ramp_times_ms[] = { 100, 200, 300, 500, 750, 1000, 1500, 2
 // Fractional bits, so that long ramps don't round to a zero step
 #define RAMP_SCALE 256
 
-// Reboot if the control loop stops running for this long. A hung core 0
-// would otherwise leave the PWM hardware outputting the last pulse width.
+// Reboot if the control loop stops running for this long. The outputs are
+// neutral long before, see output_guard.h.
 #define WATCHDOG_TIMEOUT_MS 500
 
 // How long to wait for the Bluetooth core to come up
@@ -127,10 +125,28 @@ static unsigned int servo_pwm_init(unsigned int pin)
 	return slice;
 }
 
-static void chassis_init(struct chassis *chassis)
+// Both channels of a slice
+static uint32_t pwm_levels(uint16_t level)
+{
+	return (uint32_t)level << PWM_CH0_CC_B_LSB | level;
+}
+
+// Returns false if the outputs could not be trusted to stop by themselves. They
+// are off then.
+static bool chassis_init(struct chassis *chassis)
 {
 	chassis->throttle_slice = servo_pwm_init(THROTTLE_PIN);
 	chassis->steering_slice = servo_pwm_init(STEERING_PIN);
+
+	const unsigned int slices[OUTPUT_COUNT] = { chassis->throttle_slice, chassis->steering_slice };
+	if (output_guard_init(slices, pwm_levels(PWM_MID))) {
+		return true;
+	}
+	for (unsigned int pin = 0; pin < 2; pin++) {
+		gpio_deinit(THROTTLE_PIN + pin);
+		gpio_deinit(STEERING_PIN + pin);
+	}
+	return false;
 }
 
 static int16_t clamp_pulse(int16_t offset)
@@ -144,14 +160,15 @@ static int16_t clamp_pulse(int16_t offset)
 	return offset;
 }
 
-// throttle/steering are offsets from neutral, in PWM ticks
-static void chassis_set(struct chassis *chassis, int16_t throttle, int16_t steering)
+// throttle/steering are offsets from neutral, in PWM ticks. They last for at
+// most 70 ms, then the outputs return to neutral.
+static void chassis_set(int16_t throttle, int16_t steering)
 {
-	throttle = clamp_pulse(throttle);
-	steering = clamp_pulse(steering);
-
-	pwm_set_both_levels(chassis->throttle_slice, PWM_MID + throttle, PWM_MID + throttle);
-	pwm_set_both_levels(chassis->steering_slice, PWM_MID + steering, PWM_MID + steering);
+	const uint32_t values[OUTPUT_COUNT] = {
+		pwm_levels(PWM_MID + clamp_pulse(throttle)),
+		pwm_levels(PWM_MID + clamp_pulse(steering)),
+	};
+	output_guard_set(values);
 }
 
 // stick: -128..127, centred on 0
@@ -350,6 +367,9 @@ static int32_t steering_limit_update(struct steering_limit *limit, int16_t throt
 int main(void)
 {
 	stdio_init_all();
+	// By default the clock stops while a debug probe halts one of the cores, and
+	// the last controller report would never get old
+	timer_hw->dbgpause = 0;
 
 	sleep_ms(1000);
 	printf("Hello, version %s, slot %c\n", ota_app_version(), 'A' + ota_app_slot());
@@ -382,7 +402,12 @@ int main(void)
 	bool on_trial = ota_app_on_trial();
 
 	struct chassis chassis;
-	chassis_init(&chassis);
+	if (!chassis_init(&chassis)) {
+		printf("The outputs do not return to neutral, halting\n");
+		for ( ;; ) {
+			sleep_ms(1000);
+		}
+	}
 #ifdef PICOW_DS4_TEST
 	drive_test_start(&(struct drive_test_config){
 		.sense_pin = THROTTLE_PIN,
@@ -393,10 +418,12 @@ int main(void)
 	});
 #endif
 
-	// Paused while a debugger halts the core
+	// Paused while a debugger halts the core, or it could not flash. The outputs
+	// are neutral then.
 	watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 
-	struct bt_hid_state state;
+	struct bt_hid_state state = { 0 };
+	struct control_guard control = { 0 };
 	struct throttle_ramp ramp = {
 		.enabled = RAMP_DEFAULT_ENABLED,
 		.time_index = RAMP_DEFAULT_INDEX,
@@ -405,6 +432,7 @@ int main(void)
 	struct steering_limit steer_limit = { .enabled = true };
 	struct ota_trigger ota_trigger = { 0 };
 	int16_t throttle = 0;
+	uint64_t max_loop_us = 0, max_input_us = 0; // since the last status line
 	bool armed = false;
 	unsigned int iteration = 0;
 	for ( ;; ) {
@@ -439,13 +467,24 @@ int main(void)
 			printf("%s\n", armed ? "ARMED" : "DISARMED");
 		}
 
-		bool fresh = state.timestamp_us != 0 &&
-			time_us_64() - state.timestamp_us < INPUT_TIMEOUT_US;
+		const uint64_t now_us = time_us_64();
+		if (control.last_us != 0 && now_us - control.last_us > max_loop_us) {
+			max_loop_us = now_us - control.last_us;
+		}
+		if (state.timestamp_us != 0 && now_us - state.timestamp_us > max_input_us) {
+			max_input_us = now_us - state.timestamp_us;
+		}
+		control_guard_update(&control, &state, armed, now_us);
+		if (control.loss != CONTROL_OK) {
+			printf("THROTTLE OFF, %s: release both triggers\n",
+					control.loss == CONTROL_LOST_LOOP ? "control loop was stopped" : "no input");
+		}
+		const bool fresh = control.fresh;
 
 		// throttle is still what was sent out last
 		if (ota_trigger_update(&ota_trigger, &state, fresh, throttle, LOOP_PERIOD_MS)) {
 			printf("Restarting into the update mode\n");
-			chassis_set(&chassis, 0, 0);
+			chassis_set(0, 0);
 			ota_app_request_update_mode();
 		}
 
@@ -465,8 +504,10 @@ int main(void)
 		int16_t steering = -PWM_1000US * stick_deadzone(state.rx - 128) / STEERING_ABS_MAX;
 
 		if (!armed || !fresh) {
-			throttle = 0;
 			steering = 0;
+		}
+		if (!control.allowed) {
+			throttle = 0;
 		}
 
 		bool direct;
@@ -476,7 +517,7 @@ int main(void)
 		// stick would still reach the full range
 		int32_t steer_percent = steering_limit_update(&steer_limit, throttle);
 		steering = clamp_pulse(steering) * steer_percent / 100;
-		chassis_set(&chassis, throttle, steering);
+		chassis_set(throttle, steering);
 #ifdef PICOW_DS4_TEST
 		drive_test_output(throttle, ramp_ms != 0);
 #endif
@@ -484,11 +525,14 @@ int main(void)
 		if (STATUS_PRINT_EVERY == 0 || ++iteration % STATUS_PRINT_EVERY != 0) {
 			continue;
 		}
-		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d| ramp: %s %u ms steer: %s %ld%%%s\n",
+		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d| ramp: %s %u ms steer: %s %ld%% max: %lu,%lu ms%s%s\n",
 				state.buttons, state.lx, state.ly, state.rx, state.ry,
 				state.l2, state.r2, state.hat, throttle, steering,
 				ramp.enabled ? "on" : "off", ramp_times_ms[ramp.time_index],
 				steer_limit.enabled ? "on" : "off", (long)steer_percent,
+				(unsigned long)max_loop_us / 1000, (unsigned long)max_input_us / 1000,
+				armed && !control.allowed ? " THROTTLE OFF" : "",
 				fresh ? "" : " STALE");
+		max_loop_us = max_input_us = 0;
 	}
 }

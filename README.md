@@ -110,8 +110,16 @@ changes are not saved.
 ### Safety behaviour
 
 - **Arming:** outputs stay at neutral until both L2 and R2 are held fully
-  down. Losing the controller disarms; re-arm after it reconnects.
-- **Stale input:** if no report arrives for 250 ms, outputs go to neutral.
+  down, and then both released. Losing the controller disarms; re-arm after it
+  reconnects.
+- **Lost input:** if no report arrives for 100 ms, outputs go to neutral. (The
+  longest time between two reports was 32 ms in 14 minutes of recordings.)
+- **Stopped processor:** each pulse width is only sent for at most 70 ms, then the
+  hardware returns to neutral by itself. That also works when the program has
+  crashed, or a debug probe halts the processor. It is tested at every start; if
+  it does not work, the outputs stay off.
+- **No start by itself:** after an interruption the throttle stays off until both
+  triggers are released. The console prints "THROTTLE OFF".
 - **Watchdog:** the board reboots if the control loop stalls for 500 ms.
 - **Startup:** if Bluetooth fails to initialise, the PWM outputs are never
   enabled.
@@ -121,12 +129,14 @@ The tuning constants (pins, gains, limits, timeouts) are at the top of
 5 Hz, and a line whenever something is switched:
 
 ```
-buttons: 0000, l: 128,128, r: 255,128, l2,r2: 255,0 hat: 8, |308:-156| ramp: off 500 ms steer: on 50%
+buttons: 0000, l: 128,128, r: 255,128, l2,r2: 255,0 hat: 8, |308:-156| ramp: off 500 ms steer: on 50% max: 33,17 ms
 ```
 
 `|throttle:steering|` is what goes to the ESC and servo, in steps of 1.6 us from
 neutral: ±308 is full throttle, ±312 full lock. `steer` is the part of the steering
-range in use. `STALE` at the end means that no controller report is arriving.
+range in use. `max` is the longest control loop and the oldest controller report since
+the last line. `STALE` at the end means that no controller report is arriving, `THROTTLE
+OFF` that both triggers have to be released first.
 
 If the motor sticks on direction changes, [docs/drive-test.md](docs/drive-test.md)
 describes a bench test that tells the controller, the signal and the ESC apart.
@@ -185,6 +195,10 @@ CMake options (pass to `scripts/build.sh` as `-D<name>=<value>`):
 | `PICOW_DS4_WERROR`  | `OFF`               | `-Werror` for this project's sources     |
 
 ## Flashing and debugging
+
+**Never use a debug probe while the car can move,** not even to read memory: `egs
+read`, `flash.sh` and the others stop the processor for a moment, and with it the
+control. Listening to the console (UART) is fine.
 
 With a debug probe: `./flash.sh` (programs `build/src/picow_ds4.elf`),
 `./reset.sh`, and `./debug.sh` (OpenOCD + GDB). Set

@@ -7,8 +7,10 @@ foreach(target IN LISTS PICOW_DS4_TARGETS)
 	add_executable(${target}
 		main.c
 		bt_hid.c
+		control_guard.c
 		ota_mode.c
 		ota_trigger.c
+		output_guard.c
 	)
 endforeach()
 
@@ -30,7 +32,8 @@ set(PICOW_DS4_WARNINGS -Wall -Wextra)
 if (PICOW_DS4_WERROR)
 	list(APPEND PICOW_DS4_WARNINGS -Werror)
 endif()
-set_source_files_properties(main.c bt_hid.c ota_mode.c ota_trigger.c PROPERTIES
+set_source_files_properties(
+	main.c bt_hid.c control_guard.c ota_mode.c ota_trigger.c output_guard.c PROPERTIES
 	COMPILE_OPTIONS "${PICOW_DS4_WARNINGS}"
 )
 
@@ -81,7 +84,9 @@ foreach(target IN LISTS PICOW_DS4_TARGETS)
 	target_compile_definitions(${target} PRIVATE PICO_STACK_SIZE=0x1000)
 
 	target_link_libraries(${target}
+		hardware_dma
 		hardware_pwm
+		hardware_sync
 		hardware_watchdog
 		hardware_gpio
 		pico_stdlib

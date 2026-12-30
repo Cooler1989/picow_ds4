@@ -44,7 +44,8 @@ struct bt_hid_state {
 	uint64_t timestamp_us;
 };
 
-// Get the latest controller state
+// Get the latest controller state. Never waits for the Bluetooth core: if that is
+// stuck, dst stays as it was, and its timestamp gets old.
 void bt_hid_get_latest(struct bt_hid_state *dst);
 
 #endif // BT_HID_H

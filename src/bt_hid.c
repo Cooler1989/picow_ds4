@@ -45,9 +45,10 @@
 
 #include "pico/stdlib.h"
 #include "pico/cyw43_arch.h"
-#include "pico/async_context.h"
 #include "pico/flash.h"
 #include "pico/multicore.h"
+
+#include "hardware/sync.h"
 
 #include "btstack_run_loop.h"
 #include "btstack_config.h"
@@ -120,7 +121,20 @@ const struct bt_hid_state default_state = {
 	.hat = 0x8,
 };
 
-struct bt_hid_state latest;
+// Written by this core only. latest_sequence is odd while that happens, so that
+// core 0 can read it without a lock: the lock is held for as long as the
+// Bluetooth stack works on something, and the control loop must not wait for it.
+static struct bt_hid_state latest;
+static volatile uint32_t latest_sequence;
+
+static void set_latest(const struct bt_hid_state *state)
+{
+	latest_sequence++;
+	__dmb();
+	latest = *state;
+	__dmb();
+	latest_sequence++;
+}
 
 struct __attribute__((packed)) input_report_17 {
 	uint8_t report_id;
@@ -154,9 +168,7 @@ static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t pac
 
 	struct input_report_17 *report = (struct input_report_17 *)&packet[1];
 
-	// Note: This assumes that we're protected by async_context's
-	// single-threaded-ness
-	latest = (struct bt_hid_state){
+	set_latest(&(struct bt_hid_state){
 		// Somewhat arbitrary packing of the buttons into a single 16-bit word
 		.buttons = ((report->buttons[0] & 0xf0) << 8) | ((report->buttons[2] & 0x3) << 8) | (report->buttons[1]),
 
@@ -170,7 +182,7 @@ static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t pac
 		.hat = (report->buttons[0] & 0xf),
 
 		.timestamp_us = time_us_64(),
-	};
+	});
 #ifdef PICOW_DS4_TEST
 	// The upper 6 bits of the last button byte count reports
 	drive_test_on_report(report->l2, report->r2, report->rx, report->buttons[2] >> 2);
@@ -183,10 +195,17 @@ static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t pac
 
 void bt_hid_get_latest(struct bt_hid_state *dst)
 {
-	async_context_t *context = cyw43_arch_async_context();
-	async_context_acquire_lock_blocking(context);
-	memcpy(dst, &latest, sizeof(*dst));
-	async_context_release_lock(context);
+	// Writing takes less than a microsecond, unless the other core has stopped
+	for (unsigned int i = 0; i < 100; i++) {
+		const uint32_t sequence = latest_sequence;
+		__dmb();
+		const struct bt_hid_state copy = latest;
+		__dmb();
+		if ((sequence & 1) == 0 && sequence == latest_sequence) {
+			*dst = copy;
+			return;
+		}
+	}
 }
 
 static void bt_hid_disconnected(bd_addr_t addr)
@@ -196,7 +215,7 @@ static void bt_hid_disconnected(bd_addr_t addr)
 	hid_host_cid = 0;
 	hid_host_descriptor_available = false;
 
-	memcpy(&latest, &default_state, sizeof(latest));
+	set_latest(&default_state);
 }
 
 static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size)
@@ -287,8 +306,7 @@ static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *pack
 				hid_host_handle_interrupt_report(hid_subevent_report_get_report(packet), hid_subevent_report_get_report_len(packet));
 			}
 			// Reports before the descriptor are dropped silently: they come
-			// faster than the UART can print them, and printing here holds
-			// the lock bt_hid_get_latest() waits for, until the watchdog bites
+			// faster than the UART can print them
 			break;
 		case HID_SUBEVENT_SET_PROTOCOL_RESPONSE:
 			status = hid_subevent_set_protocol_response_get_handshake_status(packet);

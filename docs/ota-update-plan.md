@@ -36,6 +36,7 @@
 
 ## Phase 5, on the car
 Wheels off the ground. The UART console shows most of it (`tools/drive_test.py log`).
+- [ ] **First, with the motor disconnected:** full throttle, then halt the processor by probe. The scope shows neutral within 70 ms, and after resuming the throttle stays off until the triggers are released.
 - [ ] Back up the flash, flash `picow_ds4.elf` by probe. The controller connects without pairing.
 - [ ] Driving, steering limit, reverse assist and disarming on a lost controller work as before.
 - [ ] Share + Options: starts the update mode after 3 s, not while armed and driving.

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car update</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark; --line: #8886; --main: #1769d2; --bad: #c62828; --good: #2e7d32 }
+@media (prefers-color-scheme: dark) { :root { --main: #7ab0ff; --bad: #ff8a80; --good: #81c995 } }
+body { font: 17px/1.5 system-ui, sans-serif; max-width: 26rem; margin: 0 auto; padding: 1.5rem 1.25rem }
+h1 { font-size: 1.5rem; margin: 0 0 1rem }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem 1rem; margin: 0 0 1.5rem }
+dt { opacity: .7 }
+dd { margin: 0; overflow-wrap: anywhere }
+label, button { display: block; box-sizing: border-box; width: 100%; padding: .8rem; border-radius: .6rem;
+  border: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; margin: 0 0 .75rem }
+#install { background: var(--main); border-color: var(--main); color: Canvas; font-weight: 600 }
+button:disabled, .off { opacity: .4; cursor: default; pointer-events: none }
+input { position: absolute; opacity: 0; width: 1px }
+input:focus-visible + label, button:focus-visible { outline: 3px solid var(--main); outline-offset: 2px }
+progress { width: 100%; height: .8rem; accent-color: var(--main) }
+#message { min-height: 3em; margin: .5rem 0 1rem }
+.bad { color: var(--bad) } .good { color: var(--good) }
+</style>
+<h1>Car update</h1>
+<dl>
+<dt>Installed</dt><dd id="installed">…</dd>
+<dt>New</dt><dd id="new">no file chosen</dd>
+</dl>
+<input type="file" id="file"><label for="file" id="choose">Choose picow_ds4.ota</label>
+<button id="install" disabled>Install</button>
+<progress id="progress" max="1" value="0" hidden></progress>
+<p id="message" role="status"></p>
+<button id="cancel">Cancel and restart the car</button>
+<script>
+const $ = id => document.getElementById(id);
+let file, done;
+
+function say(text, look) { $('message').textContent = text; $('message').className = look || ''; }
+function lock(on) {
+  $('install').disabled = on || !file;
+  $('cancel').disabled = on;
+  $('file').disabled = on;
+  $('choose').className = on ? 'off' : '';
+}
+function finish(text) { done = true; lock(true); say(text, 'good'); }
+
+fetch('/status').then(r => r.json()).then(s => { $('installed').textContent = s.version; })
+  .catch(() => say('No connection to the car.', 'bad'));
+
+// Only to show the version: the car checks everything itself
+$('file').onchange = async () => {
+  file = null;
+  const chosen = $('file').files[0];
+  $('new').textContent = 'no file chosen';
+  say('');
+  if (chosen) {
+    const text = bytes => new TextDecoder().decode(bytes).split('\0')[0];
+    const head = new Uint8Array(await chosen.slice(0, 256).arrayBuffer());
+    if (head.length == 256 && text(head.slice(0, 8)) == 'DS4OTA1') {
+      const start = new DataView(head.buffer).getUint32(28, true);
+      const image = new Uint8Array(await chosen.slice(start, start + 68).arrayBuffer());
+      $('new').textContent = text(image.slice(36));
+      file = chosen;
+    } else {
+      say('This is not an update file. Choose picow_ds4.ota.', 'bad');
+    }
+  }
+  lock(false);
+};
+
+$('install').onclick = () => {
+  const request = new XMLHttpRequest();
+  const failed = why => { $('progress').hidden = true; lock(false); say(why, 'bad'); };
+  request.open('POST', '/update');
+  request.setRequestHeader('X-OTA', '1');
+  request.upload.onprogress = e => { $('progress').value = e.loaded / e.total; };
+  request.onload = () => {
+    let answer = {};
+    try { answer = JSON.parse(request.responseText); } catch (e) {}
+    if (request.status == 200) {
+      $('progress').value = 1;
+      finish('Installed. The car restarts now: press PS on the controller. ' +
+        'The new version is kept once the controller connects.');
+    } else {
+      failed((answer.error || 'The car refused the file') + '. The installed version was not changed.');
+    }
+  };
+  request.onerror = () => failed('The connection was lost. If the car does not restart by itself, join its Wi-Fi and try again.');
+  $('progress').value = 0;
+  $('progress').hidden = false;
+  lock(true);
+  say('Installing, stay close to the car…');
+  request.send(file);
+};
+
+$('cancel').onclick = () => {
+  lock(true);
+  fetch('/cancel', { method: 'POST', headers: { 'X-OTA': '1' } })
+    .then(() => finish('The car restarts with the installed version.'))
+    .catch(() => { lock(false); say('No connection to the car.', 'bad'); });
+};
+window.onbeforeunload = e => { if ($('cancel').disabled && !done) e.preventDefault(); };
+</script>

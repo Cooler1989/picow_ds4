@@ -74,6 +74,9 @@ not saved. The current setting is shown on the UART console.
 The tuning constants (pins, gains, limits, timeouts) are at the top of
 `src/main.c`. The UART console (115200 baud) prints a status line at 5 Hz.
 
+If the motor sticks on direction changes, [docs/drive-test.md](docs/drive-test.md)
+describes a bench test that tells the controller, the signal and the ESC apart.
+
 ## Building
 
 The DS4 has a large HID descriptor, which doesn't fit in upstream BTStack's
@@ -107,6 +110,7 @@ CMake options (pass to `scripts/build.sh` as `-D<name>=<value>`):
 |---------------------|---------------------|------------------------------------------|
 | `DS4_MAC`           | `A4:AE:11:8C:7B:9C` | Controller Bluetooth address             |
 | `PICOW_DS4_BT_LOG`  | `OFF`               | HCI dump + btstack info logs on stdio    |
+| `PICOW_DS4_TEST`    | `OFF`               | Bench test firmware (`docs/drive-test.md`) |
 | `PICOW_DS4_WERROR`  | `OFF`               | `-Werror` for this project's sources     |
 
 ## Flashing and debugging

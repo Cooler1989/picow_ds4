@@ -4,3 +4,9 @@ build-*/
 
 # clangd index
 .cache/
+
+# Test recordings and flash dumps (the dumps contain the Bluetooth link key)
+logs/
+backups/
+
+__pycache__/

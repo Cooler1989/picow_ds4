@@ -54,6 +54,9 @@
 #include "classic/sdp_server.h"
 
 #include "bt_hid.h"
+#ifdef PICOW_DS4_TEST
+#include "drive_test.h"
+#endif
 
 #define MAX_ATTRIBUTE_VALUE_SIZE 512
 
@@ -167,6 +170,10 @@ static void hid_host_handle_interrupt_report(const uint8_t *packet, uint16_t pac
 
 		.timestamp_us = time_us_64(),
 	};
+#ifdef PICOW_DS4_TEST
+	// The upper 6 bits of the last button byte count reports
+	drive_test_on_report(report->l2, report->r2, report->rx, report->buttons[2] >> 2);
+#endif
 
 	// TODO: Parse out battery, touchpad, sixaxis, timestamp, temperature(?!)
 	// Sensors will also need calibration

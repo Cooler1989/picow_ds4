@@ -12,6 +12,9 @@
 #include "pico/multicore.h"
 
 #include "bt_hid.h"
+#ifdef PICOW_DS4_TEST
+#include "drive_test.h"
+#endif
 
 // Servo/ESC output pins. Each pin drives both channels of its PWM slice,
 // so the throttle signal is on GPIO 6 and 7, steering on GPIO 8 and 9.
@@ -304,6 +307,9 @@ int main(void)
 		printf("Rebooted by watchdog\n");
 	}
 
+#ifdef PICOW_DS4_TEST
+	drive_test_init();
+#endif
 	multicore_launch_core1(bt_main);
 
 	uint32_t bt_status = 0;
@@ -318,6 +324,15 @@ int main(void)
 
 	struct chassis chassis;
 	chassis_init(&chassis);
+#ifdef PICOW_DS4_TEST
+	drive_test_start(&(struct drive_test_config){
+		.sense_pin = THROTTLE_PIN,
+		.cycles_per_tick = PWM_CLKDIV,
+		.period_ticks = PWM_WRAP + 1,
+		.mid_ticks = PWM_MID,
+		.loop_period_ms = LOOP_PERIOD_MS,
+	});
+#endif
 
 	// Paused while a debugger halts the core
 	watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
@@ -332,7 +347,11 @@ int main(void)
 	unsigned int iteration = 0;
 	for ( ;; ) {
 		watchdog_update();
+#ifdef PICOW_DS4_TEST
+		drive_test_wait();
+#else
 		sleep_ms(LOOP_PERIOD_MS);
+#endif
 		bt_hid_get_latest(&state);
 
 		// Both triggers fully pressed arms the outputs. Losing the
@@ -343,6 +362,11 @@ int main(void)
 		} else if (state.l2 == 255 && state.r2 == 255) {
 			armed = true;
 		}
+#ifdef PICOW_DS4_TEST
+		if (drive_test_disarm()) {
+			armed = false;
+		}
+#endif
 		if (armed != was_armed) {
 			printf("%s\n", armed ? "ARMED" : "DISARMED");
 		}
@@ -355,6 +379,10 @@ int main(void)
 		reverse_assist_buttons(&assist, &state);
 		uint16_t tap_ms = assist.enabled ? ASSIST_TAP_MS : 0;
 		uint16_t neutral_ms = ASSIST_NEUTRAL_MS;
+#ifdef PICOW_DS4_TEST
+		// From here on state may hold a scripted trial's values
+		drive_test_override(&state, armed, fresh, &ramp_ms, &tap_ms, &neutral_ms);
+#endif
 
 		// R2 gives the shorter pulse. On this car that is backward, as intended.
 		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
@@ -369,6 +397,9 @@ int main(void)
 		throttle = reverse_assist_update(&assist, throttle, tap_ms, neutral_ms, &direct);
 		throttle = throttle_ramp_update(&ramp, throttle, direct ? 0 : ramp_ms);
 		chassis_set(&chassis, throttle, steering);
+#ifdef PICOW_DS4_TEST
+		drive_test_output(throttle, ramp_ms != 0);
+#endif
 
 		if (STATUS_PRINT_EVERY == 0 || ++iteration % STATUS_PRINT_EVERY != 0) {
 			continue;

@@ -48,4 +48,16 @@ if (PICOW_DS4_BT_LOG)
 	target_compile_definitions(picow_ds4 PRIVATE WANT_HCI_DUMP=1 ENABLE_LOG_INFO=1)
 endif()
 
+option(PICOW_DS4_TEST "Bench test firmware, see docs/drive-test.md" OFF)
+if (PICOW_DS4_TEST)
+	target_sources(picow_ds4 PRIVATE drive_test.c)
+	set_source_files_properties(drive_test.c PROPERTIES
+		COMPILE_OPTIONS "${PICOW_DS4_WARNINGS}"
+	)
+	pico_generate_pio_header(picow_ds4 ${CMAKE_CURRENT_LIST_DIR}/pulse_measure.pio)
+	target_link_libraries(picow_ds4 hardware_pio hardware_uart hardware_clocks pico_sync)
+	# The test telemetry replaces the status line
+	target_compile_definitions(picow_ds4 PRIVATE PICOW_DS4_TEST=1 STATUS_PRINT_EVERY=0)
+endif()
+
 pico_add_extra_outputs(picow_ds4)

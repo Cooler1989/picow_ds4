@@ -1,0 +1,28 @@
+; SPDX-License-Identifier: BSD-3-Clause
+;
+; Measures every high and low time of a pin, continuously. It only reads the
+; pad, so it can watch a pin that is driven by another peripheral (PWM).
+;
+; Each RX FIFO word is (loop count << 1) | level, level 1 = low time,
+; 0 = high time. One loop is 2 PIO clocks.
+
+.program pulse_measure
+    set y, 1
+.wrap_target
+    mov x, !null
+high:
+    jmp x-- high_test
+high_test:
+    jmp pin high
+    mov isr, !x
+    in null, 1
+    push noblock
+    mov x, !null
+low:
+    jmp pin low_done
+    jmp x-- low
+low_done:
+    mov isr, !x
+    in y, 1
+    push noblock
+.wrap

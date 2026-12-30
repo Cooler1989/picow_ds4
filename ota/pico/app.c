@@ -44,7 +44,8 @@ void ota_app_request_update_mode(void)
 {
 	request[0] = REQUEST_MAGIC;
 	request[1] = ~REQUEST_MAGIC;
-	watchdog_reboot(0, 0, 1);
+	// Long enough for what was just printed, 32 characters in the UART's buffer
+	watchdog_reboot(0, 0, 10);
 	for ( ;; ) {
 		tight_loop_contents();
 	}

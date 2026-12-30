@@ -28,7 +28,8 @@ The controller does not have to be paired again.
    Pico W flashes twice per second.
 3. Install the file, either way:
    - **Laptop (Linux):** `scripts/ota.sh`. It joins the car's Wi-Fi, installs, and
-     goes back to your Wi-Fi. You can start it before step 2, it waits.
+     goes back to your Wi-Fi. You can start it before step 2, it waits. Over SSH it
+     needs `sudo`, and must not be the connection you are logged in through.
    - **Phone:** join the Wi-Fi `picow-ds4` with the password from `ota-wifi.conf`,
      and stay connected if the phone warns that there is no internet. Open
      **http://192.168.4.1**, choose the file, press Install.

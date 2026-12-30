@@ -57,10 +57,17 @@ join() {
 		[[ -n "$wifi_device" ]] || die "no Wi-Fi card found"
 	fi
 
+	# Otherwise the scan below fails without the car ever showing up
+	local action
+	for action in wifi.scan network-control settings.modify.system; do
+		nmcli -t general permissions | grep -xF "org.freedesktop.NetworkManager.$action:yes" >/dev/null ||
+			die "this login may not change the Wi-Fi, which is usual over SSH. Run:  sudo $0 $FILE"
+	done
+
 	echo "== waiting for the car's Wi-Fi '$ssid'"
 	echo "   Hold Share + Options on the controller for 3 s, with the triggers released."
 	local end=$((SECONDS + WAIT_S))
-	until nmcli -t -f SSID device wifi list ifname "$wifi_device" --rescan yes 2>/dev/null | grep -qxF "$ssid"; do
+	until nmcli -t -f SSID device wifi list ifname "$wifi_device" --rescan yes 2>/dev/null | grep -xF "$ssid" >/dev/null; do
 		((SECONDS < end)) || die "the Wi-Fi did not appear"
 		sleep 2
 	done

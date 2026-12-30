@@ -26,10 +26,43 @@ The firmware drives an ESC and a steering servo with standard RC pulses
 
 | Output   | GPIO   | Control                           |
 |----------|--------|-----------------------------------|
-| Throttle | 6, 7   | R2 forward, L2 brake/reverse      |
+| Throttle | 6, 7   | R2 backward, L2 forward           |
 | Steering | 8, 9   | Right stick X, with a 4% dead zone|
 
-Safety behaviour:
+R2 driving the car backward is intended. R2 gives the shorter pulse (down to
+1.0 ms), L2 the longer one (up to 2.0 ms). While the car rolls, the trigger for
+the other direction brakes first.
+
+### Reverse assist
+
+The car's ESC takes the first press after a change of direction as a brake. If
+the trigger stays pressed, the motor reverses about 0.5 s later or not at all;
+a second press works at once. The firmware does this by itself: on a change of
+direction it sends 0.1 s of the new direction (the ESC brakes), 0.06 s neutral,
+and then what the trigger says. **Circle** switches it on/off, it starts on.
+
+Trigger differences below 6.5 % count as neutral.
+
+With the assist, holding the trigger for the other direction brakes only for a
+moment and then drives that way. Switch it off to brake with the trigger held.
+
+### Throttle ramp (experimental)
+
+Limits how fast the throttle moves away from neutral. Braking to neutral is
+never delayed, and a direction change always passes through neutral. Steering
+is not affected.
+
+| Button      | Action                                                        |
+|-------------|---------------------------------------------------------------|
+| Triangle    | Ramp on/off                                                   |
+| D-pad up    | Longer ramp (more limiting)                                   |
+| D-pad down  | Shorter ramp (less limiting)                                  |
+
+The time from neutral to full throttle is one of 100, 200, 300, 500, 750, 1000,
+1500 or 2000 ms. The ramp starts off (at 500 ms) after every reset; changes are
+not saved. The current setting is shown on the UART console.
+
+### Safety behaviour
 
 - **Arming:** outputs stay at neutral until both L2 and R2 are held fully
   down. Losing the controller disarms; re-arm after it reconnects.

@@ -54,6 +54,33 @@
 #define STATUS_PRINT_EVERY 10
 #endif
 
+// Throttle ramp (experimental): limits how fast the throttle moves away from
+// neutral, so that slamming from forward to reverse doesn't hit the ESC with
+// a full-scale step. Moving towards neutral is never delayed.
+// Times are neutral -> full throttle. D-pad up/down selects the next
+// longer/shorter one, triangle switches the ramp on/off.
+static const uint16_t ramp_times_ms[] = { 100, 200, 300, 500, 750, 1000, 1500, 2000 };
+#define RAMP_TIMES_COUNT (sizeof(ramp_times_ms) / sizeof(ramp_times_ms[0]))
+#define RAMP_DEFAULT_INDEX 3 // 500 ms
+// The motor that did not reverse was not a matter of too fast changes, see
+// ASSIST_TAP_MS, so the ramp is only an option
+#define RAMP_DEFAULT_ENABLED false
+
+// Reverse assist: after a change of direction the car's ESC takes the first
+// press as a brake. It then drives only on a second press, or by itself some
+// 0.5 s later, or not at all while the trigger is held. So send that first
+// press ("tap") and a short neutral by ourselves. Circle switches it on/off.
+// Measured with wheels up at 15..35%: 40 ms + 40 ms is enough, this has some
+// margin and reverses the motor within 0.15 s.
+#define ASSIST_TAP_MS 100
+#define ASSIST_NEUTRAL_MS 60
+// What surely counts as a press for the ESC, and what is still neutral for it
+#define ASSIST_TAP_MIN 46   // 15%
+#define ASSIST_PRESS_MIN 20 // 6.5%, less than that is output as neutral
+
+// Fractional bits, so that long ramps don't round to a zero step
+#define RAMP_SCALE 256
+
 // Reboot if the control loop stops running for this long. A hung core 0
 // would otherwise leave the PWM hardware outputting the last pulse width.
 #define WATCHDOG_TIMEOUT_MS 500
@@ -123,6 +150,150 @@ static int16_t stick_deadzone(int16_t stick)
 	return stick;
 }
 
+struct throttle_ramp {
+	bool enabled;
+	unsigned int time_index;
+	int32_t position; // current output, in 1/RAMP_SCALE PWM ticks
+	bool prev_up, prev_down, prev_toggle;
+};
+
+// Adjust the ramp settings on button presses (not while held)
+static void throttle_ramp_buttons(struct throttle_ramp *ramp, const struct bt_hid_state *state)
+{
+	bool up = state->hat == BT_HID_HAT_UP;
+	bool down = state->hat == BT_HID_HAT_DOWN;
+	bool toggle = state->buttons & BT_HID_BUTTON_TRIANGLE;
+	bool changed = false;
+
+	if (up && !ramp->prev_up && ramp->time_index < RAMP_TIMES_COUNT - 1) {
+		ramp->time_index++;
+		changed = true;
+	}
+	if (down && !ramp->prev_down && ramp->time_index > 0) {
+		ramp->time_index--;
+		changed = true;
+	}
+	if (toggle && !ramp->prev_toggle) {
+		ramp->enabled = !ramp->enabled;
+		changed = true;
+	}
+	ramp->prev_up = up;
+	ramp->prev_down = down;
+	ramp->prev_toggle = toggle;
+
+	if (changed) {
+		printf("Throttle ramp %s, %u ms\n", ramp->enabled ? "ON" : "OFF",
+				ramp_times_ms[ramp->time_index]);
+	}
+}
+
+// Call once per control loop iteration. target and the returned value are
+// offsets from neutral, in PWM ticks. ramp_ms = 0 means no ramp.
+static int16_t throttle_ramp_update(struct throttle_ramp *ramp, int16_t target, uint16_t ramp_ms)
+{
+	const int32_t goal = target * RAMP_SCALE;
+	const int32_t step = ramp_ms == 0 ? 0 :
+		PWM_LIMIT * RAMP_SCALE * LOOP_PERIOD_MS / ramp_ms;
+
+	if (ramp_ms == 0) {
+		ramp->position = goal;
+	} else if ((ramp->position > 0 && goal < 0) || (ramp->position < 0 && goal > 0)) {
+		// Direction change: output neutral for one iteration (at least
+		// one whole PWM period), then ramp up the other way
+		ramp->position = 0;
+	} else if (goal > 0 && goal > ramp->position + step) {
+		ramp->position += step;
+	} else if (goal < 0 && goal < ramp->position - step) {
+		ramp->position -= step;
+	} else {
+		ramp->position = goal;
+	}
+
+	return ramp->position / RAMP_SCALE;
+}
+
+// Matches neither direction. The tap works whatever the ESC would have done.
+#define ASSIST_UNSURE 2
+
+// Follows what the ESC makes of our output, see ASSIST_TAP_MS
+struct reverse_assist {
+	bool enabled;
+	bool prev_toggle;
+	int driven;  // direction the ESC drives without a tap, 0 = nothing pressed yet
+	int braked;  // direction that was pressed, but only braked
+	unsigned int tap_ms, neutral_ms; // how long the output has been there
+};
+
+static void reverse_assist_buttons(struct reverse_assist *assist, const struct bt_hid_state *state)
+{
+	bool toggle = state->buttons & BT_HID_BUTTON_CIRCLE;
+
+	if (toggle && !assist->prev_toggle) {
+		assist->enabled = !assist->enabled;
+		printf("Reverse assist %s\n", assist->enabled ? "ON" : "OFF");
+	}
+	assist->prev_toggle = toggle;
+}
+
+// Call once per control loop iteration. target and the result are offsets
+// from neutral, in PWM ticks. tap_ms = 0 means no assist. Sets *direct while
+// the output must not be slowed down by the ramp.
+static int16_t reverse_assist_update(struct reverse_assist *assist, int16_t target,
+		uint16_t tap_ms, uint16_t neutral_ms, bool *direct)
+{
+	int dir = target >= ASSIST_PRESS_MIN ? 1 : target <= -ASSIST_PRESS_MIN ? -1 : 0;
+
+	*direct = false;
+	if (assist->braked != 0 && dir != assist->braked &&
+	    (dir != 0 || assist->tap_ms < tap_ms)) {
+		// Changed or released in between: did the ESC count it as a press?
+		assist->braked = 0;
+		if (tap_ms != 0) {
+			assist->driven = ASSIST_UNSURE;
+		}
+	}
+	if (dir == 0) {
+		if (assist->neutral_ms < UINT16_MAX) {
+			assist->neutral_ms += LOOP_PERIOD_MS;
+		}
+		// Not target: the ESC may already take a slight pressure as a press,
+		// and would then wait for neutral while we think it had one
+		return 0;
+	}
+
+	bool released = assist->braked == dir && assist->tap_ms >= tap_ms &&
+		assist->neutral_ms > 0 && assist->neutral_ms >= neutral_ms;
+	if (assist->driven == 0 || dir == assist->driven || released) {
+		assist->driven = dir;
+		assist->braked = 0;
+		assist->tap_ms = assist->neutral_ms = 0;
+		return target;
+	}
+
+	// The ESC is going to brake
+	if (assist->braked != dir) {
+		assist->braked = dir;
+		assist->tap_ms = 0;
+	}
+	if (tap_ms == 0 || assist->tap_ms < tap_ms) {
+		if (assist->tap_ms < UINT16_MAX) {
+			assist->tap_ms += LOOP_PERIOD_MS;
+		}
+		assist->neutral_ms = 0;
+		if (tap_ms == 0) {
+			return target;
+		}
+		*direct = true;
+		if (dir > 0) {
+			return target > ASSIST_TAP_MIN ? target : ASSIST_TAP_MIN;
+		}
+		return target < -ASSIST_TAP_MIN ? target : -ASSIST_TAP_MIN;
+	}
+	assist->neutral_ms += LOOP_PERIOD_MS;
+	*direct = true;
+	return 0;
+}
+
 int main(void)
 {
 	stdio_init_all();
@@ -152,6 +323,11 @@ int main(void)
 	watchdog_enable(WATCHDOG_TIMEOUT_MS, true);
 
 	struct bt_hid_state state;
+	struct throttle_ramp ramp = {
+		.enabled = RAMP_DEFAULT_ENABLED,
+		.time_index = RAMP_DEFAULT_INDEX,
+	};
+	struct reverse_assist assist = { .enabled = true };
 	bool armed = false;
 	unsigned int iteration = 0;
 	for ( ;; ) {
@@ -171,24 +347,36 @@ int main(void)
 			printf("%s\n", armed ? "ARMED" : "DISARMED");
 		}
 
-		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
-		int16_t steering = -PWM_1000US * stick_deadzone(state.rx - 128) / STEERING_ABS_MAX;
-
 		bool fresh = state.timestamp_us != 0 &&
 			time_us_64() - state.timestamp_us < INPUT_TIMEOUT_US;
+
+		throttle_ramp_buttons(&ramp, &state);
+		uint16_t ramp_ms = ramp.enabled ? ramp_times_ms[ramp.time_index] : 0;
+		reverse_assist_buttons(&assist, &state);
+		uint16_t tap_ms = assist.enabled ? ASSIST_TAP_MS : 0;
+		uint16_t neutral_ms = ASSIST_NEUTRAL_MS;
+
+		// R2 gives the shorter pulse. On this car that is backward, as intended.
+		int16_t throttle = -PWM_1000US * (state.r2 - state.l2) / THROTTLE_ABS_MAX;
+		int16_t steering = -PWM_1000US * stick_deadzone(state.rx - 128) / STEERING_ABS_MAX;
 
 		if (!armed || !fresh) {
 			throttle = 0;
 			steering = 0;
 		}
+
+		bool direct;
+		throttle = reverse_assist_update(&assist, throttle, tap_ms, neutral_ms, &direct);
+		throttle = throttle_ramp_update(&ramp, throttle, direct ? 0 : ramp_ms);
 		chassis_set(&chassis, throttle, steering);
 
 		if (STATUS_PRINT_EVERY == 0 || ++iteration % STATUS_PRINT_EVERY != 0) {
 			continue;
 		}
-		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d|%s\n",
+		printf("buttons: %04x, l: %d,%d, r: %d,%d, l2,r2: %d,%d hat: %d, |%d:%d| ramp: %s %u ms%s\n",
 				state.buttons, state.lx, state.ly, state.rx, state.ry,
 				state.l2, state.r2, state.hat, throttle, steering,
+				ramp.enabled ? "on" : "off", ramp_times_ms[ramp.time_index],
 				fresh ? "" : " STALE");
 	}
 }

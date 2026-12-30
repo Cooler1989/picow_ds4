@@ -16,6 +16,15 @@
 // i.e. start this on Core 1 with multicore_launch_core1()
 void bt_main(void);
 
+// Bits in bt_hid_state.buttons
+#define BT_HID_BUTTON_L1       0x0001
+#define BT_HID_BUTTON_TRIANGLE 0x8000
+#define BT_HID_BUTTON_CIRCLE   0x4000
+
+// Values of bt_hid_state.hat (D-pad): clockwise from up, 8 when released
+#define BT_HID_HAT_UP   0
+#define BT_HID_HAT_DOWN 4
+
 struct bt_hid_state {
 	uint16_t buttons;
 	uint8_t lx;
